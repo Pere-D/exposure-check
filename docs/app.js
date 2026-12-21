@@ -7,6 +7,7 @@
     "referrer-policy", "permissions-policy", "server", "x-powered-by"];
   var MAX_DOMAINS = 15, MAX_IMPORT = 5 * 1024 * 1024, HIST_KEY = "ec-history-v1", TRIAGE_KEY = "ec-triage-v1";
   var $ = function (s) { return document.querySelector(s); };
+  var stage = null;
   var state = { rules: null, result: null, sums: null, portfolio: {}, order: [], diff: null, diffs: {},
     platform: /Win/i.test(navigator.platform || navigator.userAgent) ? "win" : "mac" };
 
@@ -144,7 +145,8 @@
     var extra = single ? parseExtra($("#extra").value, domain) : { hosts: [], ips: [], bad: [] };
     if (extra.bad.length) log("Ignoriert (kein Host dieser Domain, keine öffentliche IPv4, Netz grösser als /27): " + extra.bad.slice(0, 5).join(", "), "err");
     return { ct: $("#opt-ct").checked, common: $("#opt-common").checked, cve: $("#opt-cve").checked,
-             lookalikes: $("#opt-look").checked && single, extraHosts: extra.hosts, extraIps: extra.ips };
+             lookalikes: $("#opt-look").checked && single, extraHosts: extra.hosts, extraIps: extra.ips,
+             onEvent: stage ? stage.on : null, gate: stage ? stage.gate : null, turbo: stage ? stage.turbo : null };
   }
 
   async function run(raw) {
@@ -159,6 +161,7 @@
     input.value = domains.join(", ");
     try { history.replaceState(null, "", location.pathname + "#d=" + encodeURIComponent(domains.join(","))); } catch (e) { /* egal */ }   // Hash geht nicht an den Server
     btn.disabled = true;
+    document.body.classList.remove("has-report");            // Bühne wieder zeigen
     logEl.textContent = ""; bar.style.width = "3%"; progress.classList.add("show");
     reportEl.classList.add("hidden"); step2.classList.add("hidden"); actions.classList.add("hidden");
     var single = domains.length === 1, t0 = Date.now(), last = null, failed = 0;
@@ -168,12 +171,15 @@
         btn.textContent = single ? "Prüfe ..." : "Prüfe " + (i + 1) + "/" + domains.length;
         if (!single) log("=== " + domains[i] + " (" + (i + 1) + "/" + domains.length + ") ===", "okl");
         try {
+          if (stage) stage.begin(domains[i], rules);
           var result = await ECCollect.collect(domains[i], rules, options(domains[i], single), log);
+          if (stage) await stage.end(true);
           if (state.order.indexOf(domains[i]) < 0) state.order.push(domains[i]);
           show(result, { record: true });
           last = result;
         } catch (e) {
           failed++;
+          if (stage) stage.end(false);
           log(domains[i] + ": " + (e && e.message ? e.message : "Fehler"), "err");
           if (single) say(e && e.message ? e.message : "Die Prüfung ist fehlgeschlagen.");
         }
@@ -188,6 +194,7 @@
       log("Fehler: " + (e && e.message ? e.message : e), "err");
     } finally {
       btn.disabled = false; btn.textContent = "Prüfen";
+      if (state.result) document.body.classList.add("has-report");
     }
   }
 
@@ -418,6 +425,12 @@
   form.addEventListener("submit", function (e) { e.preventDefault(); run(input.value); });
   loadRules().catch(function () { say("Die Regeln (rules.json) konnten nicht geladen werden."); });
   loadSums().then(function () { if (state.result) renderStep2(); });
+  // Bühne: reine Zugabe. Fehlt sie oder scheitert sie, läuft die Prüfung unverändert.
+  try {
+    stage = window.ECStage.create({ canvas: $("#stage-canvas"), bubble: $("#bot-bubble"),
+      onChange: function (s) { if (btn.disabled) btn.textContent = s.paused ? "Pausiert" : "Prüfe ..."; } });
+    window.ecStage = stage;
+  } catch (e) { stage = null; }
   var more = document.querySelector("details.more");
   document.addEventListener("click", function (e) {
     if (!more.open) return;

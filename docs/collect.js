@@ -5,7 +5,7 @@
 (function (root) {
   "use strict";
 
-  var VERSION = "1.4.0";
+  var VERSION = "1.5.0";
   var TYPES = { A: 1, NS: 2, CNAME: 5, MX: 15, TXT: 16, AAAA: 28, DS: 43, CAA: 257 };
   var HOST_RE = /^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/;
   var IPV4_RE = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
@@ -48,9 +48,12 @@
       }
     }
   }
-  async function pool(items, size, fn) {
+  // Steuerung von aussen (Bühne): gate hält zwischen zwei Abfragen an, turbo verdoppelt die parallelen DNS-Abfragen.
+  var control = { gate: null, turbo: null };
+  async function pool(items, size, fn, boostable) {
     var out = new Array(items.length), idx = 0;
-    async function worker() { while (idx < items.length) { var i = idx++; out[i] = await fn(items[i], i); } }
+    if (boostable && control.turbo && control.turbo()) size *= 2;
+    async function worker() { while (idx < items.length) { if (control.gate) await control.gate(); var i = idx++; out[i] = await fn(items[i], i); } }
     var ws = [];
     for (var k = 0; k < Math.min(size, items.length); k++) ws.push(worker());
     await Promise.all(ws);
@@ -413,12 +416,16 @@
   async function collect(domain, rules, opts, log) {
     opts = opts || {};
     log = log || function () {};
+    control.gate = opts.gate || null; control.turbo = opts.turbo || null;
+    function emit(type, data) { if (opts.onEvent) { try { opts.onEvent(type, data); } catch (e) { /* Anzeige darf die Prüfung nie stören */ } } }
+    async function step(phase) { emit("phase", phase); if (control.gate) await control.gate(); }
     var X = root.ECExtras, maxHosts = opts.maxHosts || 80;
     var dns = new Resolver(), sources = {}, notes = [];
     var result = { meta: { tool: "exposure-check", version: VERSION, domain: domain, started: new Date().toISOString().replace(/\.\d+Z$/, "Z"), mode: "browser",
       checks: { dns_mail: true, intel: true, tls: false, web: false, active: false, lookalikes: opts.lookalikes !== false }, sources: sources, notes: notes } };
 
     log("DNS-Grunddaten abfragen ...");
+    await step("dns");
     var mxs = (await dns.mx(domain)).map(function (m) { return m[1]; });
     var apexNs = await dns.ns(domain);
     var cands = {};
@@ -429,6 +436,7 @@
 
     if (opts.ct !== false) {
       log("CT-Logs abfragen (crt.sh, Cert Spotter) ...");
+      await step("ct");
       var names = await ctNames(domain, sources, rules);
       result.related = names.related;
       names.forEach(function (n) { addCand(n, "ct"); });
@@ -452,6 +460,7 @@
     if (ordered.length > maxHosts * 3) { truncated = ordered.length - maxHosts * 3; ordered = ordered.slice(0, maxHosts * 3); }
 
     log("DNS-Auflösung für " + ordered.length + " Kandidaten ...");
+    await step("resolve");
     var dangling = [], takeover = rules.takeover_providers || [];
     var resolved = await pool(ordered, 8, async function (name) {
       var r = await dns.aWithCname(name), srcs = Object.keys(cands[name]).sort();
@@ -466,7 +475,7 @@
       }
       if (wildIps.length && r.ips.every(function (ip) { return wildIps.indexOf(ip) >= 0; }) && onlyCommon) return null;
       return { name: name, ips: r.ips, ipv6: [], cname: r.cname, provider: providerFromCname(r.cname, rules), sources: srcs };
-    });
+    }, true);
     var hosts = resolved.filter(Boolean).sort(function (a, b) { return cmpPrio(a.name, b.name); });
     if (hosts.length > maxHosts) { truncated += hosts.length - maxHosts; hosts = hosts.slice(0, maxHosts); }
     if (truncated) notes.push(truncated + " weitere Hostnamen wurden wegen des Limits nicht geprüft.");
@@ -477,11 +486,6 @@
     result.hosts = hosts;
     result.dangling = dangling.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
     log("  " + hosts.length + " Hosts mit öffentlicher IPv4-Adresse" + (dangling.length ? ", " + dangling.length + " verwaiste CNAMEs" : ""));
-
-    log("DNS- und E-Mail-Sicherheit prüfen ...");
-    var mail = await collectMail(domain, dns, rules);
-    mail.wildcard = wildcard;
-    result.mail = mail;
 
     var ipSet = {}, manual = {};
     hosts.forEach(function (h) { h.ips.forEach(function (ip) { ipSet[ip] = true; }); });
@@ -495,8 +499,21 @@
     var pub = all.filter(isPublicIp), maxIps = opts.maxIps || 100, ips = pub.slice(0, maxIps);
     if (pub.length > maxIps) notes.push("Nur " + maxIps + " von " + pub.length + " IP-Adressen wurden abgefragt (Hauptdomain und manuell angegebene zuerst). Für den Rest die Kommandozeilen-Version nutzen.");
     if (priv.length) notes.push(priv.length + " Hosts zeigen im öffentlichen DNS auf private IP-Adressen (" + priv.slice(0, 3).join(", ") + "). Diese wurden nicht abgefragt.");
+    emit("hosts", hosts.map(function (h) { return { name: h.name, ips: h.ips }; }));
+    // Netz-Zuordnung läuft schon jetzt im Hintergrund: das Ergebnis ist dasselbe, die Karte kann aber früher zoomen.
+    var asnP = X.asnLookup(dns, ips);
+    asnP.then(function (a) { emit("asn", a.info); }, function () {});
+
+    log("DNS- und E-Mail-Sicherheit prüfen ...");
+    await step("mail");
+    var mail = await collectMail(domain, dns, rules);
+    mail.wildcard = wildcard;
+    result.mail = mail;
+
     log("Shodan InternetDB für " + ips.length + " IPs abfragen ...");
+    await step("ports");
     var ipdata = await lookupIps(ips, sources, log);
+    emit("ips", ipdata);
     Object.keys(ipdata).forEach(function (ip) {
       ipdata[ip].shared = root.ECExtras.isShared(ipdata[ip].hostnames, domain);
       if (manual[ip]) ipdata[ip].manual = true;
@@ -504,7 +521,8 @@
     result.ips = ipdata;
 
     log("Hosting, Reputation und Drittanbieter ermitteln ...");
-    var asn = await X.asnLookup(dns, ips);
+    await step("asn");
+    var asn = await asnP;
     var cdnRe = new RegExp((rules.cdn_asn_patterns || ["^$"]).join("|"), "i");
     Object.keys(asn.info).forEach(function (ip) {
       ipdata[ip].asn = asn.info[ip];
@@ -520,11 +538,13 @@
     result.cves = {};
     if (opts.cve !== false && cves.length) {
       log(cves.length + " CVEs anreichern (CVSS, EPSS, KEV) ...");
+      await step("cve");
       result.cves = await enrichCves(cves, sources);
     }
     result.lookalikes = null;
     if (opts.lookalikes !== false) {
       log("Ähnliche Domains suchen ...");
+      await step("lookalikes");
       result.lookalikes = await X.lookalikes(domain, dns, rules, apexNs, log);
       log("  " + result.lookalikes.found.length + " registrierte ähnliche Domains");
     }

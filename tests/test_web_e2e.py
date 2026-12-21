@@ -113,6 +113,35 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         page.wait_for_selector("#msg.show")
         assert page.input_value("#domain") == "example.ch" and not page.is_visible("#report")
 
+        # Bühne: Analysten anklicken, ansprechen, pausieren. Pause hält die Prüfung wirklich an.
+        st = page.evaluate("ecStage.state()")
+        assert [b["id"] for b in st["bots"]] == ["dns", "ct", "ports", "mail"] and not st["active"]
+        box = page.locator("#stage-canvas").bounding_box()
+        page.mouse.click(box["x"] + st["bots"][0]["x"], box["y"] + st["bots"][0]["y"])
+        page.wait_for_selector("#bot-bubble:not(.hidden)")
+        assert "Dora" in page.inner_text("#bot-bubble") and "DNS" in page.inner_text("#bot-bubble")
+        page.screenshot(path=str(SHOTS / "7-stage-idle.png"))
+        page.click("[data-bot=pause]")
+        assert page.evaluate("ecStage.state().paused") and page.inner_text("[data-bot=pause]") == "Weiter gehts"
+        gate = page.evaluate("""async () => {
+            ecStage.begin('example.ch', null);
+            let done = false; const p = ecStage.gate().then(() => { done = true; });
+            await new Promise(r => setTimeout(r, 60)); const before = done;
+            document.querySelector('[data-bot=pause]').click(); await p;
+            ecStage.on('hosts', [{name: 'example.ch', ips: ['192.0.2.1']}, {name: 'vpn.example.ch', ips: ['192.0.2.2']}, {name: 'shop.example.ch', ips: ['192.0.2.3']}]);
+            ecStage.on('asn', {'192.0.2.1': {cc: 'CH'}, '192.0.2.2': {cc: 'DE'}, '192.0.2.3': {cc: 'XX'}});
+            ecStage.on('phase', 'ports');
+            return [before, done, ecStage.state()]; }""")
+        assert gate[0] is False and gate[1] is True
+        assert gate[2]["pings"] == 2 and gate[2]["countries"] == 2 and gate[2]["zoom"] > 2 and gate[2]["hosts"] == 3
+        page.click("[data-bot=fast]")
+        assert page.evaluate("ecStage.turbo()") and "doppelt so viele" in page.inner_text("#bot-bubble")
+        page.click("[data-bot=fast]")
+        page.wait_for_timeout(1600)
+        page.screenshot(path=str(SHOTS / "8-stage-scan.png"))
+        page.evaluate("ecStage.end(false); ecStage.close()")
+        assert not page.evaluate("ecStage.turbo()") and page.is_hidden("#bot-bubble")
+
         page.fill("#domain", "https://www.Example.ch/")
         page.click("#scan-btn")
         page.wait_for_selector("#report .hero", timeout=40000)
@@ -131,6 +160,7 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         assert "gone-app.azurewebsites.net" in page.inner_text("#assets")
         assert "IEC 62443" in page.inner_text("#plan") and "PR.AC-3" in page.inner_text("#plan")
         assert "private IP-Adressen" in page.inner_text("#method")
+        assert page.is_hidden("#stage") and page.evaluate("ecStage.state().pings") >= 1      # nach dem Scan weicht die Bühne dem Report
         # Nachgebaut von den grossen Anbietern: Planer mit Wirkung, Priorität nach Asset-Wert, Ransomware-Anfälligkeit, verwandte Domains
         plan = page.inner_text("#plan")
         assert "Wirkung" in plan and "Asset-Wert hoch" in plan and "P1" in plan and "+" in plan

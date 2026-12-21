@@ -9,8 +9,8 @@
 <title>exposure-check · Externe Angriffsfläche prüfen</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060a12'/%3E%3Cpath d='M16 4 6 8v7c0 6.3 4.2 11.3 10 13 5.800-1.700 10-6.700 10-13V8z' fill='none' stroke='%233ee6d2' stroke-width='2.200' stroke-linejoin='round'/%3E%3Cpath d='m11.500 16 3.300 3.300 5.700-6.600' stroke='%233ee6d2' stroke-width='2.400' fill='none' stroke-linecap='square'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#060a12">
-<link rel="stylesheet" href="fonts.css?v=1.4.0">
-<link rel="stylesheet" href="style.css?v=1.4.0">
+<link rel="stylesheet" href="fonts.css?v=1.5.0">
+<link rel="stylesheet" href="style.css?v=1.5.0">
 </head>
 <body>
 <header class="site wrap">
@@ -44,6 +44,18 @@
       <div id="progress" class="progress">
         <div class="bar"><span id="progress-bar"></span></div>
         <div id="log" class="log" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="stage" id="stage">
+      <canvas id="stage-canvas" tabindex="0" role="img" aria-label="Weltkarte mit vier Analysten. Mit der Eingabetaste einen Analysten ansprechen."></canvas>
+      <div id="bot-bubble" class="bubble hidden" aria-live="polite">
+        <b data-bot="name"></b>
+        <p data-bot="text"></p>
+        <div class="bubble-actions">
+          <button type="button" class="btn secondary small" data-bot="fast">Mach schneller</button>
+          <button type="button" class="btn secondary small" data-bot="pause">Mach Pause</button>
+          <button type="button" class="btn secondary small" data-bot="what">Was machst du?</button>
+        </div>
       </div>
     </div>
     <p class="hint center">Läuft in deinem Browser. Es gibt keine Verbindung zu den Servern der Domain. <a href="doku.html">So funktioniert es</a></p>
@@ -106,10 +118,12 @@
 
 <footer class="site"><div class="wrap"><span>Open Source (MIT)</span><a href="doku.html">Doku</a><a href="datenschutz.html">Datenschutz</a><a href="https://github.com/Pere-D/exposure-check">GitHub</a></div></footer>
 
-<script src="engine.js?v=1.4.0"></script>
-<script src="render.js?v=1.4.0"></script>
-<script src="extras.js?v=1.4.0"></script>
-<script src="collect.js?v=1.4.0"></script>
-<script src="app.js?v=1.4.0"></script>
+<script src="engine.js?v=1.5.0"></script>
+<script src="render.js?v=1.5.0"></script>
+<script src="extras.js?v=1.5.0"></script>
+<script src="collect.js?v=1.5.0"></script>
+<script src="worldmap.js?v=1.5.0"></script>
+<script src="stage.js?v=1.5.0"></script>
+<script src="app.js?v=1.5.0"></script>
 </body>
 </html>
