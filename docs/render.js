@@ -137,11 +137,11 @@
   }
 
   function renderLimits(r) {
-    return '<section class="card limits"><h2>Grenzen dieser Prüfung</h2><ul>' +
+    return '<details class="card section limits" id="limits"><summary><h2>Grenzen dieser Prüfung</h2></summary><ul>' +
       "<li>Geprüft werden nur Systeme, die über DNS-Namen dieser einen Domain auffindbar sind. Weitere Domains, IP-Bereiche ohne DNS-Eintrag (z. B. Firewalls, VPN- oder OT-Gateways) und IPv6 fehlen, sofern sie nicht manuell ergänzt wurden. «Kein Finding» heisst nicht «kein Risiko».</li>" +
       "<li>Offene Ports und mögliche Schwachstellen stammen aus Shodan-Scans, die Tage bis Wochen alt sein können. Schwachstellen werden nur anhand von Versionsangaben zugeordnet und sind nicht verifiziert.</li>" +
       "<li>Nicht enthalten: Datenlecks und gestohlene Zugangsdaten, Reputation in sozialen Medien, interne Sicherheit, Organisation und Prozesse.</li>" +
-      "<li>Die Note ist ein automatisch berechneter Indikator, kein Testat. Vor der Weitergabe an Dritte die Findings prüfen und Fehlalarme markieren.</li></ul></section>";
+      "<li>Die Note ist ein automatisch berechneter Indikator, kein Testat. Vor der Weitergabe an Dritte die Findings prüfen und Fehlalarme markieren.</li></ul></details>";
   }
 
   // ------------------------------------------------------------ Findings und Massnahmenplan

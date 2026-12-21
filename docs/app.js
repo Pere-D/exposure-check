@@ -108,6 +108,7 @@
     ECRender.render(state.result, state.rules, reportEl, { diff: state.diff, trend: trend(state.result), onTriage: onTriage });
     reportEl.classList.remove("hidden");
     actions.classList.remove("hidden");
+    document.body.classList.add("has-report");                // Startseite schrumpft auf die Eingabezeile
     renderStep2();
     renderPortfolio();
   }
@@ -160,7 +161,7 @@
     btn.disabled = true;
     logEl.textContent = ""; bar.style.width = "3%"; progress.classList.add("show");
     reportEl.classList.add("hidden"); step2.classList.add("hidden"); actions.classList.add("hidden");
-    var single = domains.length === 1, t0 = Date.now(), last = null;
+    var single = domains.length === 1, t0 = Date.now(), last = null, failed = 0;
     try {
       var rules = await loadRules();
       for (var i = 0; i < domains.length; i++) {
@@ -172,13 +173,17 @@
           show(result, { record: true });
           last = result;
         } catch (e) {
+          failed++;
           log(domains[i] + ": " + (e && e.message ? e.message : "Fehler"), "err");
           if (single) say(e && e.message ? e.message : "Die Prüfung ist fehlgeschlagen.");
         }
       }
       log("Fertig in " + Math.round((Date.now() - t0) / 1000) + " s.", "okl");
       bar.style.width = "100%";
-      if (last) (single ? reportEl : portfolioEl).scrollIntoView({ behavior: "smooth", block: "start" });
+      if (last) {
+        if (!failed) progress.classList.remove("show");      // Protokoll nur stehen lassen, wenn etwas schiefging
+        window.scrollTo({ top: 0, behavior: "smooth" });      // Eingabe, Aktionen und Note passen jetzt auf einen Bildschirm
+      }
     } catch (e) {
       log("Fehler: " + (e && e.message ? e.message : e), "err");
     } finally {

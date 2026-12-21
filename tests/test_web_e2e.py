@@ -72,10 +72,11 @@ def site():
 
 
 def open_all(page):
-    page.evaluate("document.querySelectorAll('details.section').forEach(d => d.open = true)")
+    page.evaluate("document.querySelectorAll('details.section, details.fold').forEach(d => d.open = true)")
 
 
 def download(page, selector, path):
+    page.evaluate("s => { const m = document.querySelector(s).closest('details.more'); if (m) m.open = true; }", selector)
     with page.expect_download() as dl:
         page.click(selector)
     dl.value.save_as(str(path))
@@ -242,6 +243,7 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         mp.goto(site)
         mp.fill("#domain", "other.ch")
         mp.click("#scan-btn")
+        mp.screenshot(path=str(SHOTS / "0-mobile-start.png"), full_page=False)
         mp.wait_for_selector("#report .hero", timeout=40000)
         mp.locator("#report").scroll_into_view_if_needed()
         mp.screenshot(path=str(SHOTS / "3-mobile.png"), full_page=False)
@@ -249,5 +251,12 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         dp.on("console", lambda m: errors.append("datenschutz: " + m.text) if m.type == "error" else None)
         dp.goto(site + "datenschutz.html")
         assert "Welche Daten wohin gehen" in dp.inner_text("body")
+        dp.goto(site + "doku.html")                      # alle Erklärungen liegen in der Doku, nicht auf der Startseite
+        assert "Was geprüft wird" in dp.inner_text("body") and "Bewertung" in dp.inner_text("body")
+        dp.set_viewport_size({"width": 1280, "height": 900})
+        dp.screenshot(path=str(SHOTS / "5-doku.png"), full_page=False)
+        dp.goto(site)
+        assert "So funktioniert es" in dp.inner_text(".start") and dp.locator("main table:visible").count() == 0
+        dp.screenshot(path=str(SHOTS / "6-start.png"), full_page=False)
         browser.close()
     assert not errors, errors

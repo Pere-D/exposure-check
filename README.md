@@ -141,4 +141,4 @@ MIT
 
 ## Gestaltung und Schriften
 
-Die Oberfläche nutzt die selbst gehosteten Schriften Chakra Petch, IBM Plex Sans und IBM Plex Mono (SIL Open Font License 1.1, Lizenztexte unter `docs/fonts/`). Es werden keine Schriften von Dritten nachgeladen. Der Druck und der PDF-Export schalten auf ein helles Schema um.
+Die Startseite zeigt nur Eingabe und Ergebnis. Alle Erklärungen stehen in der [Doku](https://pere-d.github.io/exposure-check/doku.html). Die Oberfläche nutzt die selbst gehosteten Schriften Chakra Petch, IBM Plex Sans und IBM Plex Mono (SIL Open Font License 1.1, Lizenztexte unter `docs/fonts/`). Es werden keine Schriften von Dritten nachgeladen. Der Druck und der PDF-Export schalten auf ein helles Schema um.
