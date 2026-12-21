@@ -19,8 +19,8 @@ def _embed(obj) -> str:
 
 
 def build_html(result: dict, rules: dict) -> str:
-    css = (WEB_DIR / "style.css").read_text(encoding="utf-8")
-    render = (WEB_DIR / "render.js").read_text(encoding="utf-8")
+    css = "".join((WEB_DIR / f).read_text(encoding="utf-8") for f in ("style.css", "pdf.css"))
+    render, pdf = ((WEB_DIR / f).read_text(encoding="utf-8") for f in ("render.js", "pdf.js"))
     domain = result["meta"]["domain"]
     return f"""<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
@@ -33,8 +33,8 @@ def build_html(result: dict, rules: dict) -> str:
 <script type="application/json" id="ec-rules">{_embed(rules)}</script>
 <script type="application/json" id="ec-data">{_embed(result)}</script>
 <script>{render}</script>
-<script>ECRender.render(JSON.parse(document.getElementById('ec-data').textContent),
-JSON.parse(document.getElementById('ec-rules').textContent), document.getElementById('report'), {{standalone: true}});</script>
+<script>{pdf}</script>
+<script>ECPdf.boot();</script>
 </body></html>
 """
 

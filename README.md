@@ -18,7 +18,7 @@ exposure-check ersetzt keine TPRM-Plattform: Datenlecks, gestohlene Zugangsdaten
 | TLS & Web | Zertifikat, TLS 1.0/1.1/1.3, HTTPS-Umleitung, HSTS, CSP, Clickjacking, nosniff, Cookie-Flags, security.txt, Erkennung von SSL-Inspection |
 | Ohne Bewertung | Netzbetreiber und Land je IP (Team Cymru), erkannte Drittanbieter aus MX, SPF, NS, TXT und CNAME, registrierte ähnliche Domains (Typosquatting) |
 | Auswertung | Management-Zusammenfassung, Massnahmenplan mit Aufwand und Frist, Bezug zu IKT-Minimalstandard, NIST CSF 2.0, ISO/IEC 27001:2022 und, nur bei OT- und Fernzugriffs-Findings, IEC 62443-3-3 |
-| Arbeiten mit Ergebnissen | Mehrere Domains vergleichen, Verlauf und Vergleich mit früherem Report, Findings als Fehlalarm oder akzeptiertes Risiko markieren, Export als HTML, PDF, CSV, JSON und Lieferantenbrief (Markdown) |
+| Arbeiten mit Ergebnissen | Mehrere Domains vergleichen, Verlauf und Vergleich mit früherem Report, Findings als Fehlalarm oder akzeptiertes Risiko markieren, Export als HTML, gestalteter PDF-Report zum Weitergeben (vollständig oder Kurzfassung), CSV, JSON und Lieferantenbrief (Markdown) |
 
 ## Drei Arten der Nutzung
 

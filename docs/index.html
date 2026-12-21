@@ -11,7 +11,8 @@
 <meta name="theme-color" content="#060a12">
 <link rel="stylesheet" href="fonts.css?v=1.9.0">
 <link rel="stylesheet" href="style.css?v=1.13.0">
-<link rel="stylesheet" href="portfolio.css?v=1.14.0">
+<link rel="stylesheet" href="pdf.css?v=1.12.0">
+<link rel="stylesheet" href="portfolio.css?v=1.15.0">
 </head>
 <body>
 <header class="site wrap">
@@ -128,7 +129,7 @@
 
   <div id="actions" class="actions hidden">
     <button type="button" id="export-html" class="btn secondary small">Report speichern</button>
-    <button type="button" id="export-print" class="btn secondary small">PDF / Drucken</button>
+    <button type="button" id="export-print" class="btn secondary small">PDF zum Weitergeben</button>
     <details class="more">
       <summary class="btn secondary small">Mehr</summary>
       <div class="more-menu">
@@ -142,19 +143,35 @@
     </details>
   </div>
 
+  <dialog id="pdf-dialog" class="pdf-dialog" aria-labelledby="pdf-title">
+    <h2 id="pdf-title">PDF zum Weitergeben</h2>
+    <fieldset aria-label="Umfang">
+      <label><input type="radio" name="pdf-size" value="full" checked> <span><b>Vollständig</b><br>Mit allen Findings, Ports, Schwachstellen und Nachweisen</span></label>
+      <label><input type="radio" name="pdf-size" value="short"> <span><b>Kurzfassung</b><br>Note, grösste Risiken und Massnahmen auf wenigen Seiten</span></label>
+    </fieldset>
+    <div class="pdf-names">
+      <label>Erstellt für (optional)<input type="text" id="pdf-for" maxlength="80" autocomplete="off"></label>
+      <label>Erstellt von (optional)<input type="text" id="pdf-by" maxlength="80" autocomplete="off"></label>
+    </div>
+    <label class="consent"><input type="checkbox" id="pdf-internal" checked> Verlauf und eigene Markierungen mit Begründung zeigen</label>
+    <p class="hint">Im nächsten Fenster als Ziel «Als PDF speichern» wählen.</p>
+    <div class="actions"><button type="button" id="pdf-go" class="btn small">PDF erstellen</button><button type="button" id="pdf-cancel" class="btn secondary small">Abbrechen</button></div>
+  </dialog>
+
   <div id="report" class="hidden"></div>
 </main>
 
 <footer class="site"><div class="wrap"><span>Open Source (MIT)</span><a href="doku.html">Doku</a><a href="datenschutz.html">Datenschutz</a><a href="https://github.com/Pere-D/exposure-check">GitHub</a></div></footer>
 
 <script src="engine.js?v=1.10.0"></script>
-<script src="render.js?v=1.13.0"></script>
-<script src="history.js?v=1.14.0"></script>
-<script src="portfolio.js?v=1.14.0"></script>
+<script src="render.js?v=1.14.0"></script>
+<script src="pdf.js?v=1.12.0"></script>
+<script src="history.js?v=1.15.0"></script>
+<script src="portfolio.js?v=1.15.0"></script>
 <script src="extras.js?v=1.9.0"></script>
 <script src="collect.js?v=1.11.0"></script>
 <script src="worldmap.js?v=1.9.0"></script>
 <script src="stage.js?v=1.11.0"></script>
-<script src="app.js?v=1.14.0"></script>
+<script src="app.js?v=1.15.0"></script>
 </body>
 </html>
