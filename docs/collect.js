@@ -5,8 +5,8 @@
 (function (root) {
   "use strict";
 
-  var VERSION = "1.7.0";
-  var TYPES = { A: 1, NS: 2, CNAME: 5, MX: 15, TXT: 16, AAAA: 28, DS: 43, CAA: 257 };
+  var VERSION = "1.8.0";
+  var TYPES = { A: 1, NS: 2, CNAME: 5, PTR: 12, MX: 15, TXT: 16, AAAA: 28, DS: 43, CAA: 257 };
   var HOST_RE = /^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/;
   var IPV4_RE = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
   var KEV_URL = "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json";
@@ -49,7 +49,9 @@
     }
   }
   // Steuerung von aussen (Bühne): gate hält zwischen zwei Abfragen an, turbo verdoppelt die parallelen DNS-Abfragen.
-  var control = { gate: null, turbo: null };
+  var control = { gate: null, turbo: null, feed: null };
+  // Zeilen für die Bildschirme der Bühne. Reine Anzeige: Fehler hier dürfen die Prüfung nie stören.
+  function feed(phase, lines) { if (control.feed) { try { control.feed(phase, lines); } catch (e) { /* egal */ } } }
   async function pool(items, size, fn, boostable) {
     var out = new Array(items.length), idx = 0;
     if (boostable && control.turbo && control.turbo()) size *= 2;
@@ -131,6 +133,11 @@
   Resolver.prototype.caa = async function (name) {
     var r = await this.query(name, "CAA");
     return r.answers.filter(function (a) { return a.type === 257; }).map(function (a) { return decodeGenericCaa(a.data); });
+  };
+  // Reverse-DNS: true (PTR vorhanden), false (keiner), null (Abfrage fehlgeschlagen)
+  Resolver.prototype.hasPtr = async function (ip) {
+    var name = ip.split(".").reverse().join(".") + ".in-addr.arpa", r = await this.query(name, "PTR");
+    return r.ok ? r.answers.some(function (a) { return a.type === 12; }) : null;
   };
   Resolver.prototype.ds = async function (name) {
     var r = await this.query(name, "DS");
@@ -311,6 +318,13 @@
       if (dns.isErr(cname, "CAA")) { errors.push("caa"); break; }
     }
     out.caa = caa;
+    // Reverse-DNS der Mailserver und Verteilung der Nameserver auf Netze
+    out.mx_ptr = await pool(out.mx.filter(function (h) { return HOST_RE.test(h); }).slice(0, 5), 5, async function (h) {
+      var ip = (await dns.aWithCname(h)).ips[0];
+      return ip && isPublicIp(ip) ? { host: h, ip: ip, ptr: await dns.hasPtr(ip) } : null;
+    }).then(function (l) { return l.filter(Boolean); });
+    out.ns_ips = {};
+    await pool(out.ns.slice(0, 8), 4, async function (n) { out.ns_ips[n] = (await dns.aWithCname(n)).ips.filter(isPublicIp).slice(0, 4); });
     out.dnssec = await dns.ds(reg.name);
     out.errors = errors;
     return out;
@@ -329,6 +343,7 @@
         }
       } catch (e) { errors++; rec.source = "Fehler"; }
       rec.cdn = rec.tags.indexOf("cdn") >= 0;
+      feed("ports", [ip + (rec.ports.length ? " :" + rec.ports.slice(0, 6).join(",") : rec.source === "Fehler" ? " Fehler" : " zu")]);
       if (++done % 10 === 0) log("  " + done + "/" + ips.length + " IPs abgefragt");
       await sleep(120);
       return [ip, rec];
@@ -418,6 +433,8 @@
     log = log || function () {};
     control.gate = opts.gate || null; control.turbo = opts.turbo || null;
     function emit(type, data) { if (opts.onEvent) { try { opts.onEvent(type, data); } catch (e) { /* Anzeige darf die Prüfung nie stören */ } } }
+    control.feed = opts.onEvent ? function (phase, lines) { emit("feed", { phase: phase, lines: lines }); } : null;
+    function stat(phase, text) { emit("stat", { phase: phase, text: text }); }
     async function step(phase) { emit("phase", phase); if (control.gate) await control.gate(); }
     var X = root.ECExtras, maxHosts = opts.maxHosts || 80;
     var dns = new Resolver(), sources = {}, notes = [];
@@ -428,6 +445,8 @@
     await step("dns");
     var mxs = (await dns.mx(domain)).map(function (m) { return m[1]; });
     var apexNs = await dns.ns(domain);
+    feed("dns", mxs.slice(0, 4).map(function (m) { return "MX " + m; }).concat(apexNs.slice(0, 4).map(function (n) { return "NS " + n; })));
+    stat("dns", mxs.length + " MX, " + apexNs.length + " NS");
     var cands = {};
     function addCand(n, src) { (cands[n] = cands[n] || {})[src] = true; }
     addCand(domain, "eingabe"); addCand("www." + domain, "standard");
@@ -441,6 +460,8 @@
       result.related = names.related;
       names.forEach(function (n) { addCand(n, "ct"); });
       log("  " + names.length + " Namen aus Zertifikaten");
+      feed("ct", names.slice(0, 40).map(function (n) { return "crt " + n; }));
+      stat("ct", names.length + " Namen");
     }
     var wild = await dns.aWithCname(randomLabel() + "." + domain);
     var wildIps = wild.ips, wildcard = wild.ok && (wild.ips.length > 0 || wild.cname.length > 0);
@@ -464,6 +485,7 @@
     var dangling = [], takeover = rules.takeover_providers || [];
     var resolved = await pool(ordered, 8, async function (name) {
       var r = await dns.aWithCname(name), srcs = Object.keys(cands[name]).sort();
+      feed("resolve", [(r.ips.length ? "A  " : "-- ") + name + (r.ips.length ? " " + r.ips[0] : "")]);
       var onlyCommon = srcs.every(function (s) { return s === "gängig"; });
       if (!r.ips.length) {
         // CNAME vorhanden, Ziel existiert nicht (NXDOMAIN): verwaister Eintrag
@@ -486,6 +508,7 @@
     result.hosts = hosts;
     result.dangling = dangling.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
     log("  " + hosts.length + " Hosts mit öffentlicher IPv4-Adresse" + (dangling.length ? ", " + dangling.length + " verwaiste CNAMEs" : ""));
+    stat("resolve", hosts.length + " Hosts");
 
     var ipSet = {}, manual = {};
     hosts.forEach(function (h) { h.ips.forEach(function (ip) { ipSet[ip] = true; }); });
@@ -502,18 +525,26 @@
     emit("hosts", hosts.map(function (h) { return { name: h.name, ips: h.ips }; }));
     // Netz-Zuordnung läuft schon jetzt im Hintergrund: das Ergebnis ist dasselbe, die Karte kann aber früher zoomen.
     var asnP = X.asnLookup(dns, ips);
-    asnP.then(function (a) { emit("asn", a.info); }, function () {});
+    asnP.then(function (a) {
+      emit("asn", a.info);
+      feed("asn", Object.keys(a.info).slice(0, 40).map(function (ip) { var x = a.info[ip] || {}; return "AS" + (x.asn || "?") + " " + (x.cc || "--") + " " + ip; }));
+    }, function () {});
 
     log("DNS- und E-Mail-Sicherheit prüfen ...");
     await step("mail");
     var mail = await collectMail(domain, dns, rules);
     mail.wildcard = wildcard;
+    feed("mail", ["SPF " + (mail.spf.records.length ? (mail.spf.all || "ohne all") : "fehlt"), "DMARC " + (mail.dmarc.tags.p ? "p=" + mail.dmarc.tags.p : "fehlt"),
+                  "DKIM " + (mail.dkim.found.join(",") || "nicht gefunden"), "MTA-STS " + (mail.mta_sts.txt ? "ja" : "fehlt"), "CAA " + (mail.caa.length ? "ja" : "fehlt"),
+                  "DNSSEC " + (mail.dnssec ? "ja" : "nein")].concat(mail.mx_ptr.map(function (m) { return "PTR " + m.ip + (m.ptr ? " ok" : " fehlt"); })));
+    stat("mail", (mail.dmarc.tags.p ? "DMARC " + mail.dmarc.tags.p : "kein DMARC"));
     result.mail = mail;
 
     log("Shodan InternetDB für " + ips.length + " IPs abfragen ...");
     await step("ports");
     var ipdata = await lookupIps(ips, sources, log);
     emit("ips", ipdata);
+    stat("ports", Object.keys(ipdata).reduce(function (n, ip) { return n + ipdata[ip].ports.length; }, 0) + " offene Ports");
     Object.keys(ipdata).forEach(function (ip) {
       ipdata[ip].shared = root.ECExtras.isShared(ipdata[ip].hostnames, domain);
       if (manual[ip]) ipdata[ip].manual = true;
@@ -529,6 +560,7 @@
       if (cdnRe.test(asn.info[ip].name || "")) ipdata[ip].cdn = true;      // CDN auch ohne Shodan-Tag erkennen
     });
     sources["Team Cymru (ASN)"] = asn.errors ? asn.errors + " von " + ips.length + " ohne Antwort" : "ok";
+    stat("asn", Object.keys(Object.keys(asn.info).reduce(function (a, ip) { a[(asn.info[ip] || {}).asn] = 1; return a; }, {})).length + " Netze");
     await blocklist(ipdata, rules, sources);
     result.vendors = X.detectVendors(rules, mail, hosts, await dns.txt(domain));
 
@@ -540,6 +572,10 @@
       log(cves.length + " CVEs anreichern (CVSS, EPSS, KEV) ...");
       await step("cve");
       result.cves = await enrichCves(cves, sources);
+      feed("cve", cves.slice().sort(function (a, b) { return ((result.cves[b] || {}).cvss || 0) - ((result.cves[a] || {}).cvss || 0); }).slice(0, 30).map(function (c) {
+        var x = result.cves[c] || {}; return c + (x.cvss ? " " + Number(x.cvss).toFixed(1) : "") + (x.kev ? " KEV" : "");
+      }));
+      stat("cve", cves.length + " CVEs");
     }
     result.lookalikes = null;
     if (opts.lookalikes !== false) {
@@ -547,11 +583,14 @@
       await step("lookalikes");
       result.lookalikes = await X.lookalikes(domain, dns, rules, apexNs, log);
       log("  " + result.lookalikes.found.length + " registrierte ähnliche Domains");
+      feed("lookalikes", result.lookalikes.found.slice(0, 20).map(function (x) { return "≈ " + x.domain + (x.mx ? " MX" : ""); }));
+      stat("lookalikes", result.lookalikes.found.length + " ähnliche");
     }
     sources["DNS-over-HTTPS"] = dns.errors ? dns.errors + " von " + dns.queries + " Abfragen fehlgeschlagen" : "ok (" + dns.queries + " Abfragen)";
     if (mail.errors.length) notes.push("Nicht prüfbar wegen DNS-Fehlern: " + mail.errors.join(", ") + ".");
     result.tls = {}; result.web = {}; result.active = null; result.triage = {};
     result.meta.finished = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+    control.feed = null;
     return result;
   }
 

@@ -115,6 +115,9 @@ class ZoneDNS:
     def has_ds(self, name):
         return False
 
+    def has_ptr(self, ip):
+        return bool(self._ans(".".join(reversed(ip.split("."))) + ".in-addr.arpa", 12))
+
     def is_wildcard(self, domain):
         return []
 

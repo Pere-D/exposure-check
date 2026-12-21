@@ -9,8 +9,8 @@
 <title>exposure-check · Externe Angriffsfläche prüfen</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060a12'/%3E%3Cpath d='M16 4 6 8v7c0 6.3 4.2 11.3 10 13 5.800-1.700 10-6.700 10-13V8z' fill='none' stroke='%233ee6d2' stroke-width='2.200' stroke-linejoin='round'/%3E%3Cpath d='m11.500 16 3.300 3.300 5.700-6.600' stroke='%233ee6d2' stroke-width='2.400' fill='none' stroke-linecap='square'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#060a12">
-<link rel="stylesheet" href="fonts.css?v=1.7.0">
-<link rel="stylesheet" href="style.css?v=1.7.0">
+<link rel="stylesheet" href="fonts.css?v=1.8.0">
+<link rel="stylesheet" href="style.css?v=1.8.0">
 </head>
 <body>
 <header class="site wrap">
@@ -59,7 +59,7 @@
         </div>
       </div>
     </div>
-    <p class="hint center">Läuft in deinem Browser. Es gibt keine Verbindung zu den Servern der Domain. <a href="doku.html">So funktioniert es</a></p>
+    <p class="hint center">Schritt 1 läuft im Browser, ohne Verbindung zu den Servern der Domain. Danach gibt es einen Befehl für PowerShell oder das Terminal, der TLS, Webserver, Mailserver und auf Wunsch offen liegende Dateien und Ports prüft. <a href="doku.html">So funktioniert es</a></p>
   </section>
 
   <section id="portfolio" class="card step mt hidden">
@@ -72,31 +72,56 @@
     <div class="actions"><button type="button" id="portfolio-csv" class="btn secondary small">Vergleich als CSV</button></div>
   </section>
 
-  <details id="step2" class="card fold mt hidden">
-    <summary><span>TLS, Security-Header und Cookies ergänzen</span><span class="muted small">optional, ein Befehl auf deinem Rechner</span></summary>
-    <div class="fold-body">
-      <div id="step2-todo">
-        <p class="lead">Ein Browser darf das nicht selbst auslesen. Der Befehl prüft die <b id="host-count">0</b> gefundenen Hosts und speichert eine Datei im Ordner <span class="mono">exposure-check-run</span>. Diese Datei ziehst du unten hinein.</p>
-        <div class="tabs">
-          <button type="button" class="tab" data-os="mac">macOS / Linux</button>
-          <button type="button" class="tab" data-os="win">Windows</button>
-        </div>
-        <div class="cmd"><pre id="cmd-text"></pre><button type="button" id="copy-btn" class="btn small secondary copy">Kopieren</button></div>
-        <p class="hint">Lädt das Skript <a id="src-link" href="https://github.com/Pere-D/exposure-check/tree/main/docs/collector" target="_blank" rel="noopener">collect.py</a>, prüft seine Prüfsumme und startet es erst dann.
-          <span id="mac-note">Braucht python3.</span>
-          <span id="win-note" class="hidden">Braucht Windows PowerShell 5.1 oder neuer.</span>
-          <a href="doku.html#lokal">Was der Befehl genau tut</a>
-        </p>
-      </div>
-      <div id="step2-done" class="hidden">
-        <p class="lead">Lokale Prüfung übernommen. Für einen neuen Stand den Befehl erneut ausführen und die Datei hineinziehen.</p>
-      </div>
-      <div class="drop" id="drop">
-        <input type="file" id="file" accept=".json,application/json">
-        Datei hierher ziehen oder <label for="file">auswählen</label>
-      </div>
+  <section id="step2" class="card local mt hidden" aria-labelledby="step2-title">
+    <div class="local-head">
+      <h2 id="step2-title">Vom eigenen Rechner weiterprüfen</h2>
+      <p class="muted">Der Browser sieht nur öffentliche Quellen. Ein Befehl in PowerShell oder im Terminal verbindet sich direkt mit den Systemen und füllt die Lücken im Report.</p>
     </div>
-  </details>
+    <div id="step2-todo">
+      <div class="local-grid">
+        <div>
+          <h3>Standard</h3>
+          <p class="small muted">Normale Verbindungen wie ein Browser oder Mailserver, keine Testanfragen.</p>
+          <ul class="checks small">
+            <li>TLS-Versionen und Zertifikate aller <b id="host-count">0</b> Hosts</li>
+            <li>Security-Header, Cookies, CORS, Mixed Content</li>
+            <li>Veraltete JavaScript-Bibliotheken, CMS-Version</li>
+            <li>Verschlüsselung der Mailserver (STARTTLS)</li>
+            <li>robots.txt und security.txt</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Tiefenprüfung</h3>
+          <p class="small muted">Aktive Testanfragen. Nur für eigene Systeme oder mit schriftlicher Erlaubnis.</p>
+          <ul class="checks small">
+            <li>Offen liegende .git, .env, Backups, Dumps</li>
+            <li>Status-, Debug- und Verwaltungsseiten</li>
+            <li>Verzeichnislisten, HTTP TRACE</li>
+            <li>DNS-Zonentransfer (AXFR)</li>
+            <li><b id="port-count">68</b> kritische Ports auf <b id="ip-count">0</b> eigenen Adressen</li>
+          </ul>
+          <label class="consent"><input type="checkbox" id="opt-deep"> Ich bin berechtigt, diese Systeme aktiv zu testen.</label>
+        </div>
+      </div>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab" data-os="win" role="tab">Windows PowerShell</button>
+        <button type="button" class="tab" data-os="mac" role="tab">macOS / Linux Terminal</button>
+      </div>
+      <div class="cmd"><pre id="cmd-text"></pre><button type="button" id="copy-btn" class="btn small secondary copy">Kopieren</button></div>
+      <p class="hint">Lädt <a id="src-link" href="https://github.com/Pere-D/exposure-check/tree/main/docs/collector" target="_blank" rel="noopener">collect.py</a>, prüft die Prüfsumme und startet es erst dann. Es schreibt eine Datei in den Ordner <span class="mono">exposure-check-run</span>.
+        <span id="mac-note">Braucht python3.</span>
+        <span id="win-note" class="hidden">Braucht Windows PowerShell 5.1 oder neuer.</span>
+        <a href="doku.html#lokal">Was der Befehl genau tut</a>
+      </p>
+    </div>
+    <div id="step2-done" class="hidden">
+      <p class="lead">Lokale Prüfung übernommen. Für einen neuen Stand den Befehl erneut ausführen und die Datei hineinziehen.</p>
+    </div>
+    <div class="drop" id="drop">
+      <input type="file" id="file" accept=".json,application/json">
+      Ergebnisdatei hierher ziehen oder <label for="file">auswählen</label>
+    </div>
+  </section>
 
   <div id="actions" class="actions hidden">
     <button type="button" id="export-html" class="btn secondary small">Report speichern</button>
@@ -119,12 +144,12 @@
 
 <footer class="site"><div class="wrap"><span>Open Source (MIT)</span><a href="doku.html">Doku</a><a href="datenschutz.html">Datenschutz</a><a href="https://github.com/Pere-D/exposure-check">GitHub</a></div></footer>
 
-<script src="engine.js?v=1.7.0"></script>
-<script src="render.js?v=1.7.0"></script>
-<script src="extras.js?v=1.7.0"></script>
-<script src="collect.js?v=1.7.0"></script>
-<script src="worldmap.js?v=1.7.0"></script>
-<script src="stage.js?v=1.7.0"></script>
-<script src="app.js?v=1.7.0"></script>
+<script src="engine.js?v=1.8.0"></script>
+<script src="render.js?v=1.8.0"></script>
+<script src="extras.js?v=1.8.0"></script>
+<script src="collect.js?v=1.8.0"></script>
+<script src="worldmap.js?v=1.8.0"></script>
+<script src="stage.js?v=1.8.0"></script>
+<script src="app.js?v=1.8.0"></script>
 </body>
 </html>

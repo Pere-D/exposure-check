@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "severity_penalty": {
     "critical": 40,
     "high": 20,
@@ -1016,6 +1016,160 @@
       "title": "Kritischer Dienst oder Warnsignal auf geteilter oder Anbieter-Adresse (Zuordnung unbestätigt)",
       "description": "Auf einer IP-Adresse, die vermutlich mit anderen Kunden geteilt wird oder einem Anbieter gehört, ist ein kritischer Dienst offen, oder es gibt Hinweise auf eine Kompromittierung. Ob das System zum geprüften Unternehmen gehört, lässt sich von aussen nicht sicher sagen.",
       "recommendation": "Zuordnung klären: Gehört das System dem Unternehmen, den Dienst sofort vom Internet trennen. Gehört es dem Anbieter, diesen zur Stellungnahme auffordern. Danach das Finding hier markieren."
+    },
+    "sensitive_hosts": {
+      "severity": "info",
+      "category": "netzwerk",
+      "title": "Test-, Verwaltungs- oder interne Systeme öffentlich auffindbar",
+      "description": "Hostnamen wie test, dev, admin oder jenkins verraten Systeme, die selten für die Öffentlichkeit gedacht sind und oft schwächer geschützt werden.",
+      "recommendation": "Prüfen, ob diese Systeme aus dem Internet erreichbar sein müssen. Sonst den Zugriff auf VPN oder feste Quell-Adressen beschränken und die DNS-Einträge entfernen."
+    },
+    "mx_no_ptr": {
+      "severity": "low",
+      "category": "dns_mail",
+      "title": "Mailserver ohne Reverse-DNS-Eintrag (PTR)",
+      "description": "Viele Empfänger weisen Mails von Servern ohne PTR-Eintrag ab oder stufen sie als Spam ein.",
+      "recommendation": "Beim Provider der Adresse einen PTR-Eintrag setzen, der auf den Namen des Mailservers zeigt."
+    },
+    "ns_same_network": {
+      "severity": "low",
+      "category": "dns_mail",
+      "title": "Alle Nameserver im selben Netz",
+      "description": "Stehen alle Nameserver im selben Netz, legt eine einzige Störung oder ein DDoS-Angriff die ganze Domain lahm.",
+      "recommendation": "Nameserver auf mindestens zwei unabhängige Netze oder Anbieter verteilen."
+    },
+    "zone_transfer": {
+      "severity": "high",
+      "category": "dns_mail",
+      "title": "DNS-Zonentransfer (AXFR) für jeden erlaubt",
+      "description": "Jeder kann die komplette Zone mit allen Hostnamen abrufen. Das ist eine vollständige Landkarte der Infrastruktur.",
+      "recommendation": "Zonentransfers auf die sekundären Nameserver beschränken (allow-transfer, TSIG)."
+    },
+    "smtp_no_starttls": {
+      "severity": "medium",
+      "category": "dns_mail",
+      "title": "Mailserver bietet keine Verschlüsselung an (STARTTLS fehlt)",
+      "description": "Eingehende Mails werden im Klartext übertragen und können unterwegs mitgelesen oder verändert werden.",
+      "recommendation": "STARTTLS auf dem Mailserver aktivieren und ein gültiges Zertifikat einsetzen."
+    },
+    "smtp_tls_old": {
+      "severity": "medium",
+      "category": "dns_mail",
+      "title": "Mailserver verschlüsselt nur mit veraltetem TLS (unter 1.2)",
+      "description": "TLS 1.0 und 1.1 haben bekannte Schwächen und gelten seit 2021 als abgekündigt (RFC 8996).",
+      "recommendation": "TLS 1.2 und 1.3 auf dem Mailserver aktivieren, ältere Versionen abschalten."
+    },
+    "smtp_cert_invalid": {
+      "severity": "low",
+      "category": "dns_mail",
+      "title": "Zertifikat des Mailservers ungültig",
+      "description": "Das Zertifikat ist abgelaufen, selbstsigniert oder passt nicht zum Namen. Sendende Server können die Gegenstelle nicht prüfen, MTA-STS und DANE schlagen fehl.",
+      "recommendation": "Zertifikat einer öffentlichen Zertifizierungsstelle einsetzen, das auf den MX-Namen lautet."
+    },
+    "csp_weak": {
+      "severity": "low",
+      "category": "web",
+      "title": "Content-Security-Policy mit Schwächen (unsafe-inline, unsafe-eval oder Wildcard)",
+      "description": "Mit diesen Ausnahmen schützt die Policy kaum noch vor eingeschleusten Skripten (Cross-Site-Scripting).",
+      "recommendation": "Inline-Skripte durch Nonces oder Hashes ersetzen, unsafe-eval und Wildcards in script-src entfernen."
+    },
+    "cors_reflect": {
+      "severity": "medium",
+      "category": "web",
+      "title": "CORS erlaubt beliebigen Webseiten den Zugriff mit Anmeldedaten",
+      "description": "Der Server übernimmt jede fremde Herkunft in Access-Control-Allow-Origin und erlaubt dabei Cookies. Eine fremde Webseite kann so im Namen angemeldeter Benutzer Daten abrufen.",
+      "recommendation": "Nur eine feste Liste vertrauenswürdiger Herkünfte zulassen. Access-Control-Allow-Credentials nur dort setzen, wo es nötig ist."
+    },
+    "mixed_content": {
+      "severity": "medium",
+      "category": "web",
+      "title": "Unverschlüsselte Inhalte auf HTTPS-Seite (Mixed Content)",
+      "description": "Skripte, Frames oder Formulare laufen über HTTP. Wer im Netz mitliest, kann sie verändern und so die Seite übernehmen oder Eingaben abgreifen.",
+      "recommendation": "Alle Ressourcen und Formularziele auf HTTPS umstellen und zusätzlich upgrade-insecure-requests setzen."
+    },
+    "sri_missing": {
+      "severity": "info",
+      "category": "web",
+      "title": "Fremde Skripte ohne Integritätsprüfung (SRI)",
+      "description": "Wird der fremde Server kompromittiert, läuft dessen Code ungeprüft auf der eigenen Seite.",
+      "recommendation": "Skripte von fremden Hosts mit integrity-Attribut einbinden oder selbst hosten."
+    },
+    "cms_version": {
+      "severity": "low",
+      "category": "web",
+      "title": "Seite verrät CMS und Version",
+      "description": "Der generator-Tag nennt das eingesetzte System samt Version. Angreifer finden so gezielt passende Schwachstellen.",
+      "recommendation": "Generator-Tag entfernen und das System aktuell halten."
+    },
+    "js_lib_outdated": {
+      "severity": "low",
+      "category": "web",
+      "title": "Veraltete JavaScript-Bibliothek mit bekannten Schwachstellen",
+      "description": "Die eingebundene Version hat öffentlich bekannte Schwachstellen oder wird nicht mehr gepflegt. Ob sie ausnutzbar sind, hängt von der Verwendung ab.",
+      "recommendation": "Bibliothek auf eine aktuelle Version anheben oder entfernen."
+    },
+    "robots_sensitive": {
+      "severity": "info",
+      "category": "web",
+      "title": "robots.txt nennt sensible Pfade",
+      "description": "Die Datei ist öffentlich und zeigt, wo Verwaltungs-, Backup- oder interne Bereiche liegen.",
+      "recommendation": "Sensible Bereiche mit Anmeldung und Zugriffsregeln schützen statt sie über robots.txt zu verstecken."
+    },
+    "securitytxt_expired": {
+      "severity": "info",
+      "category": "web",
+      "title": "security.txt ist abgelaufen",
+      "description": "Das Feld Expires liegt in der Vergangenheit. Nach RFC 9116 gilt die Datei dann nicht mehr als verlässlich.",
+      "recommendation": "Expires erneuern und die Kontaktangaben prüfen."
+    },
+    "http_trace": {
+      "severity": "low",
+      "category": "web",
+      "title": "HTTP-Methode TRACE aktiv",
+      "description": "TRACE spiegelt Anfragen samt Headern zurück und erleichtert zusammen mit anderen Lücken den Diebstahl von Anmeldedaten.",
+      "recommendation": "TRACE auf Webserver oder Proxy deaktivieren."
+    },
+    "exposed_env": {
+      "severity": "critical",
+      "category": "web",
+      "title": "Konfigurationsdatei mit Zugangsdaten öffentlich abrufbar",
+      "description": "Dateien wie .env enthalten typischerweise Datenbank-Passwörter, API-Schlüssel und Geheimnisse der Anwendung.",
+      "recommendation": "Datei sofort sperren oder entfernen und alle darin enthaltenen Zugangsdaten und Schlüssel ersetzen."
+    },
+    "exposed_repo": {
+      "severity": "high",
+      "category": "web",
+      "title": "Versionsverwaltung öffentlich abrufbar (.git, .svn)",
+      "description": "Aus dem Verzeichnis lässt sich oft der gesamte Quellcode samt Historie herunterladen, inklusive darin abgelegter Zugangsdaten.",
+      "recommendation": "Zugriff auf versteckte Verzeichnisse im Webserver sperren, das Repository aus dem Webroot entfernen und darin gefundene Zugangsdaten ersetzen."
+    },
+    "exposed_backup": {
+      "severity": "high",
+      "category": "web",
+      "title": "Backup oder Datenbank-Dump öffentlich abrufbar",
+      "description": "Sicherungen enthalten meist Quellcode, Konfiguration und Kundendaten in einem Stück.",
+      "recommendation": "Datei entfernen, Backups ausserhalb des Webroots ablegen und prüfen, ob sie bereits abgerufen wurde."
+    },
+    "exposed_debug": {
+      "severity": "medium",
+      "category": "web",
+      "title": "Status- oder Debug-Seite öffentlich abrufbar",
+      "description": "Seiten wie phpinfo, server-status oder Spring Actuator zeigen Versionen, interne Pfade, Umgebungsvariablen oder laufende Anfragen.",
+      "recommendation": "Seiten entfernen oder auf interne Adressen beschränken."
+    },
+    "dir_listing": {
+      "severity": "medium",
+      "category": "web",
+      "title": "Verzeichnisinhalt wird aufgelistet (Directory Listing)",
+      "description": "Besucher sehen alle Dateien eines Verzeichnisses, auch solche, die nie verlinkt wurden.",
+      "recommendation": "Directory Listing im Webserver abschalten."
+    },
+    "admin_panel": {
+      "severity": "low",
+      "category": "web",
+      "title": "Verwaltungsoberfläche aus dem Internet erreichbar",
+      "description": "Anmeldeseiten von CMS, Datenbank- oder Server-Verwaltung sind beliebte Ziele für Passwort-Angriffe und Exploits.",
+      "recommendation": "Zugriff auf VPN oder feste Quell-Adressen beschränken und MFA erzwingen."
     }
   },
   "dkim_selectors": [
@@ -1431,12 +1585,20 @@
         "network"
       ],
       [
+        "^sensitive_hosts",
+        "network"
+      ],
+      [
         "^(shared_infra|third_party)",
         "supplier"
       ],
       [
         "^(host_comp|ip_block)",
         "incident"
+      ],
+      [
+        "^js_lib_outdated",
+        "vuln"
       ],
       [
         "^(vuln_|eol_)",
@@ -1449,6 +1611,14 @@
       [
         "^(spf|dmarc|dkim|mta_sts|tlsrpt)",
         "mail"
+      ],
+      [
+        "^(smtp_|mx_no_ptr)",
+        "mail"
+      ],
+      [
+        "^zone_transfer",
+        "dns"
       ],
       [
         "^(caa|dnssec|ns_|wildcard|subdomain_takeover|dangling)",
@@ -1494,6 +1664,14 @@
       [
         "^(spf_|dmarc_|caa_|tlsrpt|securitytxt|hsts|xcto|xfo|referrer|server_version|powered_by|tls_cert_exp|dangling|subdomain_takeover|ns_|wildcard)",
         "S"
+      ],
+      [
+        "^(zone_transfer|mx_no_ptr|http_trace|exposed_|dir_listing|robots_|securitytxt_expired|cms_version|sri_missing)",
+        "S"
+      ],
+      [
+        "^(csp_weak|ns_same_network)",
+        "L"
       ],
       [
         "",
@@ -2122,6 +2300,14 @@
       [
         "^subdomain_takeover",
         14
+      ],
+      [
+        "^exposed_env",
+        2
+      ],
+      [
+        "^(exposed_repo|exposed_backup|zone_transfer)",
+        14
       ]
     ]
   },
@@ -2168,6 +2354,11 @@
         "label": "Aktiv ausgenutzte Schwachstelle möglich (KEV)",
         "weight": 40,
         "ids": "^vuln_kev$"
+      },
+      {
+        "label": "Zugangsdaten, Quellcode oder Backup öffentlich abrufbar",
+        "weight": 30,
+        "ids": "^(exposed_env|exposed_repo|exposed_backup)$"
       },
       {
         "label": "OT-Gerät oder OT-Protokoll im Internet",
@@ -2266,19 +2457,35 @@
         "Ist Ihnen ein Sicherheitsvorfall auf {assets} bekannt? Was wurde untersucht, und mit welchem Ergebnis?"
       ],
       [
+        "^(smtp_|mx_no_ptr)",
+        "Wie ist der Transport eingehender E-Mails abgesichert (STARTTLS, gültige Zertifikate, MTA-STS)? Wer betreibt die Mailserver {assets}?"
+      ],
+      [
         "^(spf|dmarc|dkim|mta_sts|tlsrpt)",
         "Welche Systeme und Dienstleister versenden E-Mails in Ihrem Namen? Bis wann setzen Sie DMARC auf «reject» durch?"
       ],
       [
-        "^(subdomain_takeover|dangling_cname|wildcard_dns|ns_single|dnssec|caa)",
+        "^zone_transfer$",
+        "Weshalb erlaubt der Nameserver {assets} Zonentransfers an beliebige Adressen? Bis wann wird das eingeschränkt?"
+      ],
+      [
+        "^(subdomain_takeover|dangling_cname|wildcard_dns|ns_single|ns_same_network|dnssec|caa)",
         "Wer verwaltet Ihre DNS-Zone? Wie stellen Sie sicher, dass Einträge beim Abbau von Diensten entfernt werden?"
+      ],
+      [
+        "^exposed_(env|repo|backup)$",
+        "Wie konnte {assets} öffentlich abrufbar werden? Welche Zugangsdaten wurden seither ersetzt, und wie verhindern Sie das künftig (Deployment, Webserver-Regeln)?"
+      ],
+      [
+        "^sensitive_hosts$",
+        "Weshalb sind die Systeme {assets} öffentlich im DNS aufgeführt? Sind sie aus dem Internet erreichbar, und wie ist der Zugriff geschützt?"
       ],
       [
         "^tls_",
         "Wie überwachen Sie Ablauf und Konfiguration Ihrer Zertifikate, und bis wann schalten Sie veraltete TLS-Versionen ab?"
       ],
       [
-        "^(hsts|http_|csp|xfo|xcto|referrer|cookie|powered_by|server_version|securitytxt)",
+        "^(hsts|http_|csp|xfo|xcto|referrer|cookie|powered_by|server_version|securitytxt|cors_|mixed_|sri_|cms_|js_lib|robots_|exposed_debug|dir_listing|admin_panel)",
         "Gibt es eine verbindliche Vorgabe für die Härtung Ihrer Webanwendungen (Security-Header, Cookies)? Wie oft lassen Sie diese testen?"
       ]
     ],
@@ -2294,5 +2501,124 @@
       "Wo werden unsere Daten gespeichert und verarbeitet (Land, Rechenzentrum, Cloud-Anbieter)?",
       "Bei Zugriff auf unsere OT-Umgebung: Wie ist der Fernzugriff technisch gelöst, und wie stellen Sie sicher, dass nur freigegebene Personen und Geräte zugreifen?"
     ]
-  }
+  },
+  "exposed_kinds": {
+    "env": "exposed_env",
+    "repo": "exposed_repo",
+    "backup": "exposed_backup",
+    "debug": "exposed_debug",
+    "listing": "dir_listing",
+    "admin": "admin_panel"
+  },
+  "sensitive_hosts": "^(.*[.-])?(test|dev|devel|staging|stage|uat|qa|preprod|preview|demo|sandbox|old|alt|legacy|backup|bak|admin|adm|intern|internal|intranet|jenkins|gitlab|git|jira|confluence|grafana|kibana|prometheus|phpmyadmin|pma|nagios|zabbix|ci|build|docker|k8s|kube|db|sql|mysql|postgres|mongo|redis|elastic|ftp|sftp|rdp|ras|vnc|mgmt|management|monitor|monitoring|swagger)[0-9]*([.-].*)?$",
+  "js_libs": {
+    "jquery": {
+      "label": "jQuery",
+      "ranges": [
+        [
+          "0",
+          "3.5.0"
+        ]
+      ],
+      "note": "Cross-Site-Scripting, CVE-2020-11022"
+    },
+    "jquery-ui": {
+      "label": "jQuery UI",
+      "ranges": [
+        [
+          "0",
+          "1.13.2"
+        ]
+      ],
+      "note": "Cross-Site-Scripting, CVE-2022-31160"
+    },
+    "bootstrap": {
+      "label": "Bootstrap",
+      "ranges": [
+        [
+          "0",
+          "3.4.1"
+        ],
+        [
+          "4.0.0",
+          "4.3.1"
+        ]
+      ],
+      "note": "Cross-Site-Scripting, CVE-2019-8331"
+    },
+    "lodash": {
+      "label": "Lodash",
+      "ranges": [
+        [
+          "0",
+          "4.17.21"
+        ]
+      ],
+      "note": "Command Injection, CVE-2021-23337"
+    },
+    "angularjs": {
+      "label": "AngularJS",
+      "ranges": [
+        [
+          "0",
+          "2.0.0"
+        ]
+      ],
+      "note": "seit Januar 2022 ohne Sicherheitsupdates"
+    }
+  },
+  "eol_cpes": [
+    [
+      "^cpe:/a:php:php:([1-7]\\.|8\\.[01](\\.|$))",
+      "PHP bis 8.1"
+    ],
+    [
+      "^cpe:/a:apache:http_server:(1\\.|2\\.[0-2]\\.)",
+      "Apache httpd bis 2.2"
+    ],
+    [
+      "^cpe:/a:apache:tomcat:[1-8]\\.",
+      "Apache Tomcat bis 8.5"
+    ],
+    [
+      "^cpe:/a:microsoft:(internet_information_services|iis):[1-8]\\.",
+      "Microsoft IIS bis 8.5 (Windows Server 2012 R2 und älter)"
+    ],
+    [
+      "^cpe:/o:microsoft:windows_server_(2000|2003|2008|2012)",
+      "Windows Server 2012 R2 und älter"
+    ],
+    [
+      "^cpe:/o:microsoft:windows_(xp|vista|7|8)(:|$|_)",
+      "Windows 8.1 und älter"
+    ],
+    [
+      "^cpe:/a:microsoft:exchange_server:(2003|2007|2010|2013|2016|2019)",
+      "Exchange Server 2019 und älter"
+    ],
+    [
+      "^cpe:/a:openssl:openssl:[01]\\.",
+      "OpenSSL 1.x und älter"
+    ],
+    [
+      "^cpe:/a:(mysql|oracle):mysql:[1-5]\\.",
+      "MySQL bis 5.7"
+    ],
+    [
+      "^cpe:/a:postgresql:postgresql:([1-9]\\.|1[0-3](\\.|$))",
+      "PostgreSQL bis 13"
+    ],
+    [
+      "^cpe:/a:drupal:drupal:[1-9]\\.",
+      "Drupal bis 9"
+    ],
+    [
+      "^cpe:/a:joomla:joomla[^:]*:[1-3]\\.",
+      "Joomla bis 3"
+    ],
+    [
+      "^cpe:/[ao]:vmware:esxi:[1-7]\\.",
+      "VMware ESXi bis 7.0"
+    ]
+  ]
 }

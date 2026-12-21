@@ -96,9 +96,19 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
     web["example.ch"]["headers"]["x-internal-token"] = SECRET
     web["example.ch"]["final_url"] = "https://example.ch/?sid=" + SECRET
     collector_file = tmp_path / "exposure-example.ch-lokal.json"
-    collector_file.write_text(json.dumps({"collector": "exposure-check", "version": "1.1.0", "domain": "example.ch",
+    web["example.ch"]["exposed"] = [{"kind": "env", "path": "/.env"}, {"kind": "repo", "path": "/.git/HEAD"}, {"kind": "evil", "path": "/x"},
+                                    {"kind": "backup", "path": "<script>alert(1)</script>"}]
+    web["example.ch"]["page"] = {"generator": "WordPress 6.2.1", "mixed": [], "no_sri": ["code.jquery.com", "<b>x</b>"],
+                                 "libs": [{"name": "jquery", "version": "1.12.4"}, {"name": "<img>", "version": "1"}]}
+    collector_file.write_text(json.dumps({"collector": "exposure-check", "version": "1.2.0", "domain": "example.ch", "deep": True,
                                           "generated": "2026-12-21T10:00:00+00:00", "platform": "python 3.12 / darwin",
-                                          "trust_store": True, "mta_sts_mode": None, "hosts": ["example.ch"], "tls": fixture["tls"], "web": web}))
+                                          "trust_store": True, "mta_sts_mode": None, "hosts": ["example.ch"], "tls": fixture["tls"], "web": web,
+                                          "smtp": {"mail.example.ch": {"starttls": False}},
+                                          "axfr": {"ns1.provider.net": {"allowed": True, "records": 120}},
+                                          # 198.51.100.5 ist ein CDN: Ports dieser Adresse dürfen nicht übernommen werden
+                                          "active": {"scope": ["203.0.113.10", "198.51.100.5"], "top_ports": "feste Liste (68 Ports)",
+                                                     "hosts": {"203.0.113.10": [{"port": 6379, "service": None, "product": None, "source": "connect"}],
+                                                               "198.51.100.5": [{"port": 23, "source": "connect"}]}}}))
     errors = []
     with pw.sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
@@ -117,6 +127,7 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         st = page.evaluate("ecStage.state()")
         assert len(st["bots"]) >= 20 and {b["team"] for b in st["bots"]} == {"dns", "ct", "ports", "mail"}
         assert all(b["mode"] == "sit" for b in st["bots"]) and st["lifted"] is None and not st["active"]
+        page.evaluate("document.querySelector('#stage').scrollIntoView({block: 'end'})")
         box = page.locator("#stage-canvas").bounding_box()
         bot = next(b for b in st["bots"] if b["row"] == 2 and b["team"] == "dns")
         page.mouse.move(box["x"] + bot["x"], box["y"] + bot["y"])
@@ -142,11 +153,16 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
             ecStage.on('hosts', [{name: 'example.ch', ips: ['192.0.2.1']}, {name: 'vpn.example.ch', ips: ['192.0.2.2']}, {name: 'shop.example.ch', ips: ['192.0.2.3']}]);
             ecStage.on('asn', {'192.0.2.1': {cc: 'CH'}, '192.0.2.2': {cc: 'DE'}, '192.0.2.3': {cc: 'XX'}});
             ecStage.on('phase', 'ports');
+            ecStage.on('feed', {phase: 'ports', lines: ['192.0.2.1 :22,443', '192.0.2.2 :3389']});
             return [before, done, ecStage.state()]; }""")
         assert gate[0] is False and gate[1] is True
         assert gate[2]["pings"] == 2 and gate[2]["countries"] == 2 and gate[2]["zoom"] > 2 and gate[2]["hosts"] == 3
         # Schritt-Anzeige: DNS erledigt, abgeschaltete Schritte übersprungen, Ports läuft
         assert gate[2]["steps"][:5] == ["done", "skip", "skip", "skip", "run"] and gate[2]["steps"][5] == "open"
+        # Bildschirme: das Team, das dran ist, sieht die echten Funde, die anderen machen Pause
+        screens = {(b["team"], b["screen"]) for b in gate[2]["bots"]}
+        assert ("ports", "term") in screens and not any(t != "ports" and sc == "term" for t, sc in screens)
+        assert gate[2]["feeds"]["ports"] == 2 and any(sc in ("video", "search", "repo", "series", "chat", "cards") for t, sc in screens)
         page.click("[data-bot=fast]")
         assert page.evaluate("ecStage.turbo()") and "doppelt so viele" in page.inner_text("#bot-bubble")
         page.click("[data-bot=fast]")
@@ -160,6 +176,8 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
             await new Promise(r => setTimeout(r, 1300));
             return [ecStage.state().finale, ecStage.state().steps, typeof p.then]; }""")
         assert fin[0] == {"grade": "A", "good": True} and "run" not in fin[1] and fin[1][4] == "done"
+        page.wait_for_timeout(900)
+        assert any(b["turned"] for b in page.evaluate("ecStage.state().bots"))      # das Büro dreht sich um und zeigt die Note
         page.locator("#stage").screenshot(path=str(SHOTS / "9-stage-finale.png"))
         page.mouse.click(box["x"] + 12, box["y"] + 60)       # Klick auf die Bühne überspringt den Rest des Finales
         assert page.evaluate("window.__fin") < 2600
@@ -171,6 +189,7 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         # Werfen: schnell wegziehen und loslassen. Er fliegt, landet, rappelt sich auf und läuft zurück an den Platz.
         st2 = page.evaluate("ecStage.state()")
         thrown = next(b for b in st2["bots"] if b["row"] == 2 and b["team"] == "ports")
+        page.evaluate("document.querySelector('#stage').scrollIntoView({block: 'end'})")
         box = page.locator("#stage-canvas").bounding_box()      # die Seite kann inzwischen gescrollt haben
         page.mouse.move(box["x"] + thrown["x"], box["y"] + thrown["y"])
         page.mouse.down()
@@ -216,13 +235,26 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         assert "Wirkung" in plan and "Asset-Wert hoch" in plan and "P1" in plan and "+" in plan
         assert "Ransomware-Anfälligkeit" in text and "Fernzugriff offen" in text
         assert "other.com" in page.inner_text("#related") and "notexample.ch" not in page.inner_text("#related")
+        # Der Befehl für den eigenen Rechner steht direkt unter der Note
+        assert page.is_visible("#report #step2") and page.evaluate("document.querySelector('#report .hero').nextElementSibling.id") == "step2"
+        page.click(".tab[data-os=mac]")
         cmd = page.inner_text("#cmd-text")
         assert "python3 -I collect.py --domain example.ch --hosts example.ch,www.example.ch" in cmd
         assert "shasum -a 256 -c" in cmd and "exposure-check-run" in cmd
-        assert "notexample.ch" not in cmd and "old.example.ch" not in cmd and "mail.example.ch" in cmd
+        hosts_arg = cmd.split("--hosts ")[1].split()[0]
+        assert "notexample.ch" not in hosts_arg and "old.example.ch" not in hosts_arg and "mail.example.ch" in hosts_arg
+        # Mailserver dürfen beim Provider liegen: geprüft wird nur, was jeder sendende Mailserver auch tut (EHLO, STARTTLS)
+        assert "--mx mx1.provider.net,notexample.ch,mail.example.ch" in cmd and "--deep" not in cmd and "--scan-ips" not in cmd
+        page.check("#opt-deep")                       # Tiefenprüfung nur nach ausdrücklicher Bestätigung
+        deep = page.inner_text("#cmd-text")
+        assert "--deep --ns ns1.provider.net --scan-ips " in deep
+        scan = deep.split("--scan-ips ")[1].split()[0].split(",")
+        assert "203.0.113.10" in scan and "198.51.100.5" not in scan and "198.51.100.77" not in scan     # nie CDN oder Drittanbieter
         page.click(".tab[data-os=win]")
         win = page.inner_text("#cmd-text")
-        assert "Get-FileHash" in win and "collect.ps1 -Domain example.ch" in win
+        assert "Get-FileHash" in win and "collect.ps1 -Domain example.ch" in win and " -Deep -Ns 'ns1.provider.net' -ScanIps '" in win
+        page.uncheck("#opt-deep")
+        assert "-Deep" not in page.inner_text("#cmd-text") and "-Mx '" in page.inner_text("#cmd-text")
         # Prüfung und Start sind eine Anweisung: zeilenweises Einfügen kann die Prüfung nicht überspringen
         assert "-eq '" in win and "} else {" in win and "\n" not in win.strip()
         assert "#d=example.ch" in page.url and "?d=" not in page.url           # Domain geht nicht an den Server
@@ -256,6 +288,11 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         assert "Browser + lokaler Collector" in text and "Vorläufige Note" not in text
         titles = page.locator(".finding .f-title").all_inner_texts()
         assert any("HSTS fehlt" in t for t in titles) and any("TLS 1.0 aktiviert" in t for t in titles)
+        for needle in ("Konfigurationsdatei mit Zugangsdaten", "Versionsverwaltung öffentlich", "Zonentransfer", "STARTTLS fehlt",
+                       "Veraltete JavaScript-Bibliothek", "CMS und Version", "Redis"):
+            assert any(needle in t for t in titles), (needle, titles)
+        assert "<script>alert" not in page.content() and "<b>x</b>" not in page.inner_text("#report") and "Telnet" not in " ".join(titles)
+        assert "[aktiv bestätigt]" in page.text_content("#findings") and "Tiefenprüfung" in page.text_content("#method")
         assert SECRET not in page.content()
         full = download(page, "#export-json", tmp_path / "full.json").read_text(encoding="utf-8")
         assert SECRET not in full and "auth=<entfernt>" in full and "x-internal-token" not in full

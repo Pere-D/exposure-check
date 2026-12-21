@@ -2,6 +2,7 @@
 import datetime as dt
 import http.server
 import socket
+import json
 import ssl
 import threading
 
@@ -180,11 +181,16 @@ def test_parse_hosts_rejects_foreign(collector):
 
 
 def test_collector_cli(collector, tmp_path, monkeypatch):
-    monkeypatch.setattr(collector, "collect", lambda d, h, workers=12, allow_private=False: {"collector": "exposure-check", "domain": d, "hosts": h})
+    seen = {}
+    monkeypatch.setattr(collector, "collect", lambda d, h, **kw: seen.update(kw) or {"collector": "exposure-check", "domain": d, "hosts": h})
     out = tmp_path / "x.json"
-    collector.main(["--domain", "Example.ch", "--hosts", "www.example.ch", "--out", str(out)])
+    collector.main(["--domain", "Example.ch", "--hosts", "www.example.ch", "--out", str(out), "--mx", "mx1.example.ch, mx2.example.ch",
+                    "--scan-ips", "192.0.2.1"])
     import json
     assert json.loads(out.read_text())["hosts"] == ["www.example.ch"]
+    assert seen["mx"] == ["mx1.example.ch", "mx2.example.ch"] and seen["deep"] is False and seen["scan"] == []     # Ports nur mit --deep
+    collector.main(["--domain", "example.ch", "--out", str(out), "--deep", "--ns", "ns1.example.ch", "--scan-ips", "192.0.2.1,192.0.2.2"])
+    assert seen["deep"] is True and seen["ns"] == ["ns1.example.ch"] and seen["scan"] == ["192.0.2.1", "192.0.2.2"]
 
 
 def test_collector_intercept_regex(collector):
@@ -235,3 +241,179 @@ def test_connection_is_pinned_to_checked_address(collector, http_server, monkeyp
     with pytest.raises(OSError):
         collector._request("http://rebind.example.ch/", 2)
     assert seen == [("93.184.216.34", 80)] and calls.count("rebind.example.ch") == 1
+
+
+
+# ------------------------------------------------------------------ Ab 1.2: Seiteninhalt, Mail-Transport, Tiefenprüfung
+
+@pytest.fixture(scope="module")
+def site_server():
+    """Webserver mit offen liegenden Dateien. Alles Unbekannte beantwortet er mit 200 (Soft-404)."""
+    pages = {
+        "/": (200, b'<html><head><meta name="generator" content="WordPress 6.2.1"><script src="https://code.jquery.com/jquery-1.12.4.min.js"></script>'
+                   b'<script src="/local.js"></script><form action="http://evil.example/x"></form></head></html>'),
+        "/.git/HEAD": (200, b"ref: refs/heads/main\n"),
+        "/.env": (200, b"APP_KEY=base64:geheim\nDB_PASSWORD=supergeheim\n"),
+        "/backup.zip": (200, b"PK\x03\x04rest"),
+        "/server-status": (200, b"<html><title>Apache Server Status for x</title></html>"),
+        "/uploads/": (200, b"<html><head><title>Index of /uploads</title></head></html>"),
+        "/wp-login.php": (200, b'<form><input name="log" id="user_login"></form>'),
+        "/robots.txt": (200, b"User-agent: *\nDisallow: /backup/\nDisallow: /wp-admin/\nDisallow: /intern/\n"),
+        "/.well-known/security.txt": (200, b"Contact: mailto:a@localhost\nExpires: 2021-01-01T00:00:00.000Z\n"),
+    }
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            code, body = pages.get(self.path, (200, b"<html>Seite nicht gefunden</html>"))
+            self.send_response(code)
+            if self.headers.get("Origin"):
+                self.send_header("Access-Control-Allow-Origin", self.headers["Origin"])
+                self.send_header("Access-Control-Allow-Credentials", "true")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_TRACE(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"TRACE / HTTP/1.1\r\nHost: x\r\n")
+
+        def log_message(self, *a):
+            pass
+
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield httpd.server_address[1]
+    httpd.shutdown()
+
+
+def test_probe_exposed_only_counts_real_signatures(collector, site_server):
+    res = collector.probe_exposed("localhost", "localhost", timeout=5, allow_private=True, https_port=free_port(), http_port=site_server)
+    found = {(x["kind"], x["path"]) for x in res["exposed"]}
+    assert found == {("repo", "/.git/HEAD"), ("env", "/.env"), ("backup", "/backup.zip"), ("debug", "/server-status"),
+                     ("listing", "/uploads/"), ("admin", "/wp-login.php")}       # Soft-404 löst nichts aus
+    assert res["trace"] is True
+    assert "supergeheim" not in json.dumps(res)                                    # Inhalte werden nie gespeichert
+
+
+def test_page_cors_robots_securitytxt(collector, site_server):
+    res = collector.probe_http("localhost", "localhost", timeout=5, check_securitytxt=False, https_port=free_port(),
+                               http_port=site_server, allow_private=True)
+    assert res["https"] is False                       # nur HTTP: Seiteninhalt wird nur über HTTPS bewertet
+    page = collector.analyze_page(pages_root(site_server), "localhost")
+    assert page["generator"] == "WordPress 6.2.1" and page["libs"] == [{"name": "jquery", "version": "1.12.4"}]
+    assert page["no_sri"] == ["code.jquery.com"] and page["mixed"] == ["form http://evil.example/x"]
+    assert collector.securitytxt_expired("Expires: 2021-01-01T00:00:00.000Z") is True
+
+
+def pages_root(port):
+    import urllib.request
+    return urllib.request.urlopen("http://127.0.0.1:%d/" % port, timeout=5).read().decode()
+
+
+def test_probe_http_reads_cors_robots_over_https(collector, tmp_path):
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    (tmp_path / "c.pem").write_bytes(make_cert(key).public_bytes(serialization.Encoding.PEM))
+    (tmp_path / "k.pem").write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            if self.path == "/" and self.headers.get("Origin"):
+                self.send_header("Access-Control-Allow-Origin", self.headers["Origin"])
+                self.send_header("Access-Control-Allow-Credentials", "true")
+            self.end_headers()
+            body = {"/robots.txt": b"Disallow: /backup/\nDisallow: /produkte/\n",
+                    "/.well-known/security.txt": b"Contact: mailto:a@localhost\nExpires: 2020-01-01T00:00:00Z\n"}.get(
+                self.path, b'<script src="https://cdn.example.net/x.js"></script>')
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(tmp_path / "c.pem", tmp_path / "k.pem")
+    httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        res = collector.probe_http("localhost", "localhost", timeout=5, check_securitytxt=True, https_port=httpd.server_address[1],
+                                   http_port=free_port(), allow_private=True)
+    finally:
+        httpd.shutdown()
+    assert res["cors"] == {"origin": "https://exposure-check.invalid", "credentials": True}
+    assert res["robots"] == ["/backup/"] and res["security_txt_expired"] is True
+    assert res["page"]["no_sri"] == ["cdn.example.net"]
+
+
+def fake_server(handler):
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(5)
+
+    def loop():
+        while True:
+            try:
+                conn, _ = srv.accept()
+            except OSError:
+                return
+            with conn:
+                try:
+                    handler(conn)
+                except OSError:
+                    pass
+    threading.Thread(target=loop, daemon=True).start()
+    return srv
+
+
+def test_probe_smtp_without_starttls(collector):
+    def smtp(conn):
+        f = conn.makefile("rb")
+        conn.sendall(b"220 mx.localhost ESMTP\r\n")
+        f.readline()
+        conn.sendall(b"250-mx.localhost\r\n250-SIZE 1000\r\n250 8BITMIME\r\n")
+        f.readline()
+    srv = fake_server(smtp)
+    try:
+        assert collector.probe_smtp("localhost", timeout=5, allow_private=True, port=srv.getsockname()[1]) == {"starttls": False}
+        assert collector.probe_smtp("localhost", timeout=2, allow_private=True, port=free_port()) is None     # nicht erreichbar: kein Befund
+    finally:
+        srv.close()
+
+
+def test_axfr(collector):
+    import struct
+
+    def dns(conn):
+        size = struct.unpack(">H", conn.recv(2))[0]
+        q = conn.recv(size)
+        answer = q[:2] + struct.pack(">HHHHH", 0x8400, 1, 3, 0, 0) + q[12:]
+        conn.sendall(struct.pack(">H", len(answer)) + answer)
+    srv = fake_server(dns)
+    try:
+        assert collector.axfr("example.ch", "localhost", timeout=5, allow_private=True, port=srv.getsockname()[1]) == {"allowed": True, "records": 3}
+    finally:
+        srv.close()
+
+    def refused(conn):
+        size = struct.unpack(">H", conn.recv(2))[0]
+        q = conn.recv(size)
+        answer = q[:2] + struct.pack(">HHHHH", 0x8405, 1, 0, 0, 0) + q[12:]
+        conn.sendall(struct.pack(">H", len(answer)) + answer)
+    srv = fake_server(refused)
+    try:
+        assert collector.axfr("example.ch", "localhost", timeout=5, allow_private=True, port=srv.getsockname()[1])["allowed"] is False
+    finally:
+        srv.close()
+    assert collector.axfr("example.ch", "localhost", timeout=5) is None          # private Adresse ohne Erlaubnis: keine Verbindung
+
+
+def test_probe_port_reads_banner(collector, monkeypatch):
+    srv = fake_server(lambda conn: conn.sendall(b"SSH-2.0-OpenSSH_7.4\r\n"))
+    port = srv.getsockname()[1]
+    monkeypatch.setitem(collector.BANNER_PORTS, port, "ssh")
+    try:
+        assert collector.probe_port("127.0.0.1", port)["product"] == "OpenSSH_7.4"
+        assert collector.probe_port("127.0.0.1", free_port(), timeout=1) is None
+    finally:
+        srv.close()
+    assert collector.scan_ips(["10.0.0.1", "kein-ip", "::1"]) == {"scope": [], "top_ports": collector.scan_ips([])["top_ports"], "hosts": {}}

@@ -111,8 +111,13 @@ def run_scan(domain: str, rules: dict, *, mode: str = "standard", use_ct: bool =
         if len(hosts) > max_web:
             meta["notes"].append(f"TLS/HTTP nur für die ersten {max_web} von {len(hosts)} Hosts geprüft.")
         log(f"TLS und HTTP für {len(targets)} Hosts prüfen ...")
-        col = load_collector().collect(domain, targets, log=lambda m: log("  " + m))
+        # Im aktiven Modus zusätzlich die Tiefenprüfung des Sammlers (Dateien, TRACE, Zonentransfer). Ports übernimmt nmap.
+        col = load_collector().collect(domain, targets, log=lambda m: log("  " + m), mx=mail.get("mx") or [],
+                                       ns=mail.get("ns") or [], deep=mode == "active")
         result["tls"], result["web"] = col["tls"], col["web"]
+        result["smtp"] = col.get("smtp") or {}
+        if col.get("axfr"):
+            result["axfr"] = col["axfr"]
         if col.get("mta_sts_mode"):
             mail["mta_sts"]["mode"] = col["mta_sts_mode"]
         if not col["trust_store"]:

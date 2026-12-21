@@ -8,8 +8,8 @@
 <meta name="theme-color" content="#060a12">
 <title>Doku · exposure-check</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060a12'/%3E%3Cpath d='M16 4 6 8v7c0 6.3 4.2 11.3 10 13 5.800-1.700 10-6.700 10-13V8z' fill='none' stroke='%233ee6d2' stroke-width='2.200' stroke-linejoin='round'/%3E%3Cpath d='m11.500 16 3.300 3.300 5.700-6.600' stroke='%233ee6d2' stroke-width='2.400' fill='none' stroke-linecap='square'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="fonts.css?v=1.7.0">
-<link rel="stylesheet" href="style.css?v=1.7.0">
+<link rel="stylesheet" href="fonts.css?v=1.8.0">
+<link rel="stylesheet" href="style.css?v=1.8.0">
 </head>
 <body class="standalone">
 <header class="site wrap">
@@ -28,7 +28,7 @@
     <li>Optional den lokalen Befehl ausführen. Er ergänzt TLS, Security-Header und Cookies, die ein Browser nicht auslesen darf.</li>
   </ol>
 
-  <p>Während der Prüfung zeigt eine Weltkarte, wo die gefundenen Adressen liegen, und zoomt auf sie. Der Ort ist das Land, in dem das jeweilige Netz registriert ist, nicht der genaue Standort des Servers. Die Farbe eines Punkts zeigt den schwersten bekannten offenen Port. Darunter sitzt ein Büro voller Analysten an ihren Bildschirmen, aufgeteilt in die Teams DNS, Zertifikate, Ports und Mail. Das Team, das gerade arbeitet, tippt schneller. Am unteren Kartenrand zeigt eine Schritt-Anzeige, was offen ist, was läuft und was erledigt ist. Nach jedem Schritt jubelt das zuständige Team, am Ende wird die Note enthüllt (ein Klick überspringt das). Als Spielerei lässt sich jeder Analyst mit der Maus hochheben (oder antippen): Er zappelt, und man kann ihm Befehle geben. Wer ihn mit Schwung loslässt, wirft ihn: Er fliegt, landet, rappelt sich auf und läuft zurück an seinen Platz. «Mach Pause» hält die Prüfung nach der laufenden Abfrage wirklich an, «Mach schneller» verdoppelt die gleichzeitigen DNS-Abfragen, «Runterlassen» setzt ihn zurück auf seinen Stuhl.</p>
+  <p>Während der Prüfung zeigt eine Weltkarte, wo die gefundenen Adressen liegen, und zoomt auf sie. Der Ort ist das Land, in dem das jeweilige Netz registriert ist, nicht der genaue Standort des Servers. Die Farbe eines Punkts zeigt den schwersten bekannten offenen Port. Darunter sitzt ein Büro voller Analysten mit dem Rücken zu dir an ihren Bildschirmen, aufgeteilt in die Teams DNS, Zertifikate, Ports und Mail. Das Team, das gerade arbeitet, ist im Fokus: Auf seinen Bildschirmen laufen die echten Funde der Prüfung mit, etwa aufgelöste Hostnamen, Namen aus Zertifikaten oder offene Ports. Alle anderen machen Pause und schauen Videos, suchen nach Rezepten oder legen Karten. Am unteren Kartenrand zeigt eine Schritt-Anzeige, was offen ist, was läuft und was erledigt ist. Nach jedem Schritt jubelt das zuständige Team und zeigt das Ergebnis auf dem Bildschirm. Am Ende wird die Note wie ein Stempel aufgedrückt, und das ganze Büro dreht sich um und hält sie auf Schildern hoch (ein Klick überspringt das). Als Spielerei lässt sich jeder Analyst mit der Maus hochheben (oder antippen): Er zappelt, und man kann ihm Befehle geben. Wer ihn mit Schwung loslässt, wirft ihn, auch quer über die Karte: Er prallt von den Wänden und von Kollegen ab (die sich beschweren), landet, rappelt sich auf und läuft zurück an seinen Platz. «Mach Pause» hält die Prüfung nach der laufenden Abfrage wirklich an, «Mach schneller» verdoppelt die gleichzeitigen DNS-Abfragen, «Runterlassen» setzt ihn zurück auf seinen Stuhl.</p>
 
   <h2 id="pruefungen">Was geprüft wird</h2>
   <div class="tbl-wrap"><table>
@@ -36,20 +36,31 @@
     <tbody>
       <tr><td>Netzwerk</td><td>Offene Ports nach Risiko, unter anderem RDP, SMB, Datenbanken und OT-Protokolle wie Modbus, S7, DNP3, IEC 104</td><td>Shodan InternetDB</td></tr>
       <tr><td>Schwachstellen</td><td>Mögliche CVEs nach Version (nicht verifiziert), priorisiert nach CISA KEV, Ransomware-Nutzung, CVSS und EPSS. Dazu End-of-Life-Software und IPs auf einer Bedrohungsliste</td><td>Shodan InternetDB, CISA KEV, FIRST EPSS, CVE-Liste, ipsum</td></tr>
-      <tr><td>DNS und E-Mail</td><td>SPF, DMARC, DKIM-Schlüssellänge, MTA-STS, TLS-RPT, CAA, DNSSEC, verwaiste CNAMEs (Subdomain-Takeover)</td><td>DNS-over-HTTPS</td></tr>
+      <tr><td>DNS und E-Mail</td><td>SPF, DMARC, DKIM-Schlüssellänge, MTA-STS, TLS-RPT, CAA, DNSSEC, Reverse-DNS der Mailserver, Verteilung der Nameserver, verwaiste CNAMEs (Subdomain-Takeover), Test- und Verwaltungssysteme im DNS</td><td>DNS-over-HTTPS</td></tr>
+      <tr><td>Mail-Transport</td><td>STARTTLS, TLS-Version und Zertifikat der Mailserver</td><td>Lokaler Befehl</td></tr>
       <tr><td>TLS</td><td>Gültigkeit, Ablauf, Hostname, Schlüssel, Signatur, TLS 1.0, 1.1 und 1.3</td><td>Lokaler Befehl</td></tr>
-      <tr><td>Web</td><td>HTTPS-Umleitung, HSTS, CSP, Clickjacking-Schutz, nosniff, Versionsangaben, Cookie-Flags, security.txt</td><td>Lokaler Befehl</td></tr>
+      <tr><td>Web</td><td>HTTPS-Umleitung, HSTS, CSP und ihre Schwächen, Clickjacking-Schutz, nosniff, CORS, Mixed Content, Skripte ohne Integritätsprüfung, veraltete JavaScript-Bibliotheken, CMS- und Serverversion, Cookie-Flags, robots.txt, security.txt</td><td>Lokaler Befehl</td></tr>
+      <tr><td>Fehlkonfigurationen</td><td>Offen liegende .git, .env, Backups und Dumps, Status- und Debug-Seiten, Verwaltungsoberflächen, Verzeichnislisten, TRACE, DNS-Zonentransfer, 68 kritische Ports aktiv bestätigt</td><td>Lokaler Befehl, Tiefenprüfung</td></tr>
       <tr><td>Ohne Bewertung</td><td>Hosting und Netzbetreiber, erkannte Drittanbieter, ähnliche registrierte Domains</td><td>DNS-over-HTTPS, Team Cymru</td></tr>
     </tbody>
   </table></div>
 
   <h2 id="lokal">Lokaler Befehl</h2>
-  <p>Browser dürfen Zertifikate und Header fremder Websites nicht auslesen. Dafür gibt es nach der Prüfung einen Befehl für Terminal oder PowerShell. Er läuft auf deinem Rechner und macht Folgendes:</p>
+  <p>Ein Browser darf weder Zertifikate noch Header fremder Websites auslesen und erreicht keine Mailserver. Deshalb steht nach der Prüfung direkt unter der Note ein Befehl für PowerShell (Windows) oder das Terminal (macOS, Linux). Er lädt das Skript in einen eigenen Ordner <code>exposure-check-run</code>, prüft seine SHA-256-Prüfsumme und startet es erst dann. Die erzeugte JSON-Datei ziehst du in die Seite. Sie wird nirgendwohin hochgeladen.</p>
+  <h3>Standard</h3>
+  <p>Nur Verbindungen, wie sie ein Browser oder ein sendender Mailserver auch aufbaut, ausschliesslich zu öffentlichen Adressen. Keine Testanfragen.</p>
   <ul>
-    <li>Er lädt das Skript in einen eigenen Ordner <code>exposure-check-run</code>, prüft seine SHA-256-Prüfsumme und startet es erst dann.</li>
-    <li>Das Skript verbindet sich nur mit öffentlichen Adressen der geprüften Domain: HTTPS auf Port 443 (inklusive Test alter TLS-Versionen), HTTP auf Port 80 und <code>mta-sts.&lt;domain&gt;</code>.</li>
-    <li>Es speichert keine Cookie-Werte und nur die bewerteten Header.</li>
-    <li>Die erzeugte JSON-Datei ziehst du in die Seite. Sie wird nirgendwohin hochgeladen.</li>
+    <li>TLS auf Port 443: Zertifikat, Kette, Ablauf, Schlüssellänge, Signatur, TLS 1.0, 1.1 und 1.3.</li>
+    <li>HTTP und HTTPS: Weiterleitung, HSTS, CSP inklusive Schwächen wie <code>unsafe-inline</code>, Clickjacking-Schutz, Cookies, CORS (die Anfrage nennt eine erfundene fremde Herkunft), Mixed Content, Skripte ohne Integritätsprüfung, veraltete JavaScript-Bibliotheken, CMS-Version, robots.txt und security.txt.</li>
+    <li>Mailserver auf Port 25: EHLO, STARTTLS, TLS-Version und Zertifikat. Es wird keine Mail verschickt. Viele Heimanschlüsse sperren Port 25 ausgehend, dann bleibt dieser Teil leer.</li>
+  </ul>
+  <h3>Tiefenprüfung</h3>
+  <p>Erst nach Bestätigung im Häkchen «Ich bin berechtigt». Das sind aktive Testanfragen, die in Logs und Erkennungssystemen auffallen. Nur für eigene Systeme oder mit schriftlicher Erlaubnis des Betreibers.</p>
+  <ul>
+    <li>Offen liegende Dateien: <code>.git</code>, <code>.svn</code>, <code>.env</code>, Backups und Datenbank-Dumps. Ein Treffer zählt nur, wenn die Antwort das typische Merkmal der Datei trägt. Gespeichert werden nur Art und Pfad, nie der Inhalt.</li>
+    <li>Status-, Debug- und Verwaltungsseiten (z. B. phpinfo, server-status, Spring Actuator, WordPress-, Joomla-, TYPO3-, Tomcat-Anmeldung), Verzeichnislisten und die HTTP-Methode TRACE.</li>
+    <li>DNS-Zonentransfer (AXFR) bei den Nameservern der Domain. Gezählt wird nur, wie viele Einträge geliefert würden.</li>
+    <li>Verbindungsaufbau zu 68 kritischen TCP-Ports (Fernzugriff, Datenbanken, Dateifreigaben, OT-Protokolle, Verwaltung). Nur auf eigenen Adressen der Domain, nie auf CDN, Shared Hosting oder Adressen von Drittanbietern. Kein Login, keine Exploits.</li>
   </ul>
   <p>Am besten ausserhalb eines Firmennetzes mit SSL-Inspection ausführen. Erkennt die Seite eine solche Inspection, bewertet sie TLS nicht. Voraussetzung ist python3 (macOS, Linux) oder Windows PowerShell 5.1 und neuer.</p>
 

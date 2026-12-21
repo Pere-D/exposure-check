@@ -9,7 +9,7 @@
   var $ = function (s) { return document.querySelector(s); };
   var stage = null;
   var state = { rules: null, result: null, sums: null, portfolio: {}, order: [], diff: null, diffs: {},
-    platform: /Win/i.test(navigator.platform || navigator.userAgent) ? "win" : "mac" };
+    platform: /Win/i.test(navigator.platform || navigator.userAgent) ? "win" : "mac", deep: false };
 
   var form = $("#scan-form"), input = $("#domain"), btn = $("#scan-btn"), msg = $("#msg");
   var progress = $("#progress"), logEl = $("#log"), bar = $("#progress-bar");
@@ -63,9 +63,69 @@
       }
       o.http = w.http && typeof w.http === "object" ? { status: Number(w.http.status) || 0, location: stripQuery(w.http.location), redirects_https: !!w.http.redirects_https } : null;
       if ("security_txt" in w) o.security_txt = !!w.security_txt;
+      if (w.security_txt_expired) o.security_txt_expired = true;
+      if (w.trace) o.trace = true;
+      if (w.cors && typeof w.cors === "object") o.cors = { origin: str(w.cors.origin, 200), credentials: !!w.cors.credentials };
+      if (w.page && typeof w.page === "object") {
+        o.page = { generator: w.page.generator ? str(w.page.generator, 100) : null, mixed: strs(w.page.mixed, 5, 140),
+                   no_sri: strs(w.page.no_sri, 10, 253).filter(function (x) { return ECCollect.HOST_RE.test(x); }),
+                   libs: (Array.isArray(w.page.libs) ? w.page.libs : []).slice(0, 10).filter(function (l) { return l && /^[a-z-]{1,20}$/.test(l.name) && /^\d+(\.\d+){0,3}$/.test(String(l.version)); })
+                     .map(function (l) { return { name: l.name, version: String(l.version) }; }) };
+      }
+      if (Array.isArray(w.robots)) o.robots = strs(w.robots, 8, 80);
+      if (Array.isArray(w.exposed)) {
+        o.exposed = w.exposed.slice(0, 40).filter(function (x) { return x && EXPOSED_KINDS.indexOf(x.kind) >= 0 && /^\/[\w.\/~-]{0,60}$/.test(String(x.path)); })
+          .map(function (x) { return { kind: x.kind, path: String(x.path) }; });
+      }
       out[h] = o;
     });
     return out;
+  }
+  var EXPOSED_KINDS = ["env", "repo", "backup", "debug", "listing", "admin"];
+  function str(v, n) { return String(v === null || v === undefined ? "" : v).replace(/[\r\n]+/g, " ").slice(0, n || 200); }
+  function strs(a, max, n) { return (Array.isArray(a) ? a : []).slice(0, max).map(function (x) { return str(x, n); }); }
+  function sanitizeSmtp(smtp) {
+    var out = {};
+    Object.keys(smtp && typeof smtp === "object" ? smtp : {}).slice(0, 10).forEach(function (h) {
+      var x = smtp[h];
+      if (!ECCollect.HOST_RE.test(h) || !x || typeof x !== "object") return;
+      var o = { starttls: !!x.starttls };
+      if (/^(SSLv3|TLSv1(\.[0-3])?)$/.test(String(x.version || ""))) o.version = x.version;
+      if (x.verified === true || x.verified === false) o.verified = x.verified;
+      if (x.verify_error) o.verify_error = str(x.verify_error, 200);
+      out[h] = o;
+    });
+    return out;
+  }
+  function sanitizeAxfr(axfr) {
+    var out = {};
+    Object.keys(axfr && typeof axfr === "object" ? axfr : {}).slice(0, 10).forEach(function (h) {
+      if (ECCollect.HOST_RE.test(h) && axfr[h] && typeof axfr[h] === "object") out[h] = { allowed: !!axfr[h].allowed, records: Math.max(0, parseInt(axfr[h].records, 10) || 0) };
+    });
+    return out;
+  }
+  // Offene Ports aus der Tiefenprüfung. Übernommen werden nur Adressen, für die der Befehl erzeugt wurde (eigene Adressen).
+  function sanitizeActive(active, allowed) {
+    if (!active || typeof active !== "object" || !active.hosts || typeof active.hosts !== "object") return null;
+    var hosts = {};
+    Object.keys(active.hosts).forEach(function (ip) {
+      if (allowed.indexOf(ip) < 0 || !Array.isArray(active.hosts[ip])) return;
+      hosts[ip] = active.hosts[ip].slice(0, 100).filter(function (e) { var p = parseInt(e && e.port, 10); return p > 0 && p < 65536; }).map(function (e) {
+        return { port: parseInt(e.port, 10), transport: "tcp", service: e.service ? str(e.service, 20) : null, product: e.product ? str(e.product, 60) : null, version: null, source: "connect" };
+      });
+    });
+    return { scope: strs(active.scope, 32, 15).filter(function (ip) { return allowed.indexOf(ip) >= 0; }), top_ports: str(active.top_ports, 40), hosts: hosts };
+  }
+  // Eigene Adressen der Domain: ohne CDN, geteilte Server und Adressen von Drittanbietern
+  function ownIps(r) {
+    var provider = {}, own = [];
+    (r.hosts || []).forEach(function (h) { (h.ips || []).forEach(function (ip) { if (h.provider) provider[ip] = true; }); });
+    Object.keys(r.ips || {}).sort().forEach(function (ip) {
+      var rec = r.ips[ip] || {};
+      if (!ECCollect.isPublicIp(ip) || rec.cdn || (rec.shared && !rec.manual) || (provider[ip] && !rec.manual)) return;
+      own.push(ip);
+    });
+    return own.slice(0, 32);
   }
   function sanitizeTls(tls) {
     var out = {};
@@ -107,6 +167,8 @@
     else if (opts.keepDiff !== true) state.diff = state.diffs[result.meta.domain] || null;     // Vergleich je Domain behalten
     state.portfolio[result.meta.domain] = state.result;
     ECRender.render(state.result, state.rules, reportEl, { diff: state.diff, trend: trend(state.result), onTriage: onTriage });
+    var hero = reportEl.querySelector(".hero");               // nächster Schritt direkt unter der Note
+    if (hero && hero.nextSibling) reportEl.insertBefore(step2, hero.nextSibling); else reportEl.appendChild(step2);
     reportEl.classList.remove("hidden");
     actions.classList.remove("hidden");
     document.body.classList.add("has-report");                // Startseite schrumpft auf die Eingabezeile
@@ -154,11 +216,11 @@
     try {
       var copy = JSON.parse(JSON.stringify(result));
       applyTriage(copy);
-      var s = ECEngine.evaluate(copy, rules).score, c = s.counts || {}, parts = [];
+      var ev = ECEngine.evaluate(copy, rules), s = ev.score, c = s.counts || {}, parts = [];
       if (c.critical) parts.push(c.critical + " kritisch");
       if (c.high) parts.push(c.high + " hoch");
       if (c.medium) parts.push(c.medium + " mittel");
-      return { grade: s.grade, score: s.overall, domain: result.meta.domain, quick: !single,
+      return { grade: s.grade, score: s.overall, domain: result.meta.domain, quick: !single, findings: (ev.findings || []).length,
                text: parts.length ? parts.join(" · ") : s.grade ? "keine kritischen, hohen oder mittleren Findings" : "zu wenige Daten für eine Note" };
     } catch (e) { return { quick: true }; }
   }
@@ -257,7 +319,12 @@
       return ECCollect.HOST_RE.test(n) && (n === d || n.slice(-d.length - 1) === "." + d);
     }).slice(0, 60);
     if (!hosts.length) hosts = [d, "www." + d];
-    var list = hosts.join(","), base = new URL("collector/", location.href).href;
+    var list = hosts.join(","), base = new URL("collector/", location.href).href, mail = r.mail || {};
+    var mx = (mail.mx || []).filter(function (n) { return ECCollect.HOST_RE.test(n); }).slice(0, 5).join(",");
+    var ns = (mail.ns || []).filter(function (n) { return ECCollect.HOST_RE.test(n); }).slice(0, 6).join(",");
+    var scan = ownIps(r).join(","), deep = state.deep;
+    var pyArgs = (mx ? " --mx " + mx : "") + (deep ? " --deep" + (ns ? " --ns " + ns : "") + (scan ? " --scan-ips " + scan : "") : "");
+    var psArgs = (mx ? " -Mx '" + mx + "'" : "") + (deep ? " -Deep" + (ns ? " -Ns '" + ns + "'" : "") + (scan ? " -ScanIps '" + scan + "'" : "") : "");
     var py = /^[0-9a-f]{64}$/.test(sums["collect.py"] || "") ? sums["collect.py"] : null;
     var ps = /^[0-9a-f]{64}$/.test(sums["collect.ps1"] || "") ? sums["collect.ps1"] : null;
     // Ohne gültige Prüfsumme wird kein Befehl angezeigt. Start und Prüfung stehen in einer Anweisung.
@@ -266,30 +333,33 @@
     return {
       mac: !py ? missing : "mkdir -p ~/exposure-check-run && cd ~/exposure-check-run && \\\ncurl -fsSLO '" + base + "collect.py' && \\\n" +
         "echo \"" + py + "  collect.py\" | shasum -a 256 -c - && \\\n" +
-        "python3 -I collect.py --domain " + d + " --hosts " + list,
+        "python3 -I collect.py --domain " + d + " --hosts " + list + pyArgs,
       win: !ps ? missing : "$d = Join-Path $HOME 'exposure-check-run'; New-Item -ItemType Directory -Force $d | Out-Null; cd $d; " +
         "Invoke-WebRequest -UseBasicParsing -Uri '" + base + "collect.ps1' -OutFile collect.ps1; " +
         "if ((Get-FileHash .\\collect.ps1 -Algorithm SHA256).Hash -eq '" + ps.toUpperCase() + "') { " +
-        "powershell -NoProfile -ExecutionPolicy Bypass -File .\\collect.ps1 -Domain " + d + " -Hosts '" + list + "' } else { Write-Error 'Pruefsumme stimmt nicht, Skript wird nicht gestartet' }"
+        "powershell -NoProfile -ExecutionPolicy Bypass -File .\\collect.ps1 -Domain " + d + " -Hosts '" + list + "'" + psArgs + " } else { Write-Error 'Pruefsumme stimmt nicht, Skript wird nicht gestartet' }"
     };
   }
   function renderStep2() {
     var r = state.result, hasLocal = Object.keys(r.tls || {}).length + Object.keys(r.web || {}).length > 0;
     step2.classList.remove("hidden");
     $("#step2-done").classList.toggle("hidden", !hasLocal);
-    $("#step2-todo").classList.toggle("hidden", hasLocal);
     var cmds = commands();
     $("#cmd-text").textContent = cmds[state.platform];
     document.querySelectorAll(".tab").forEach(function (t) { t.classList.toggle("active", t.getAttribute("data-os") === state.platform); });
     $("#src-link").href = REPO + "/blob/main/docs/collector/" + (state.platform === "win" ? "collect.ps1" : "collect.py");
     $("#src-link").textContent = state.platform === "win" ? "collect.ps1" : "collect.py";
     $("#host-count").textContent = Math.min((r.hosts || []).length || 2, 60);
+    $("#ip-count").textContent = ownIps(r).length;
+    $("#opt-deep").checked = state.deep;
+    step2.classList.toggle("deep", state.deep);
     $("#win-note").classList.toggle("hidden", state.platform !== "win");
     $("#mac-note").classList.toggle("hidden", state.platform !== "mac");
   }
   document.querySelectorAll(".tab").forEach(function (t) {
     t.addEventListener("click", function () { state.platform = t.getAttribute("data-os"); renderStep2(); });
   });
+  $("#opt-deep").addEventListener("change", function () { state.deep = this.checked; if (state.result) renderStep2(); });
   function copyText(txt, b, label) {
     (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () {
       b.textContent = "Kopiert"; setTimeout(function () { b.textContent = label; }, 1500);
@@ -305,7 +375,6 @@
   }
   function cleanReport(d) {
     var H = ECCollect.HOST_RE, I = ECCollect.IPV4_RE, ips = {};
-    function str(v, n) { return String(v === null || v === undefined ? "" : v).replace(/[\r\n]+/g, " ").slice(0, n || 200); }
     Object.keys(d.ips && typeof d.ips === "object" ? d.ips : {}).forEach(function (ip) { if (I.test(ip) && d.ips[ip] && typeof d.ips[ip] === "object") ips[ip] = d.ips[ip]; });
     d.ips = ips;
     d.hosts = (Array.isArray(d.hosts) ? d.hosts : []).filter(function (h) { return h && typeof h.name === "string" && H.test(h.name) && Array.isArray(h.ips); })
@@ -330,7 +399,16 @@
     d.meta.checks = d.meta.checks && typeof d.meta.checks === "object" ? d.meta.checks : {};
     d.meta.sources = d.meta.sources && typeof d.meta.sources === "object" ? d.meta.sources : {};
     d.meta.notes = Array.isArray(d.meta.notes) ? d.meta.notes.map(String) : [];
-    d.tls = sanitizeTls(d.tls); d.web = sanitizeWeb(d.web);
+    d.tls = sanitizeTls(d.tls); d.web = sanitizeWeb(d.web); d.smtp = sanitizeSmtp(d.smtp); d.axfr = sanitizeAxfr(d.axfr);
+    if (d.mail && typeof d.mail === "object") {
+      d.mail.mx_ptr = (Array.isArray(d.mail.mx_ptr) ? d.mail.mx_ptr : []).filter(function (m) { return m && H.test(String(m.host)) && I.test(String(m.ip)); })
+        .slice(0, 5).map(function (m) { return { host: m.host, ip: m.ip, ptr: m.ptr === true ? true : m.ptr === false ? false : null }; });
+      var nsIps = {};
+      Object.keys(d.mail.ns_ips && typeof d.mail.ns_ips === "object" ? d.mail.ns_ips : {}).slice(0, 8).forEach(function (n) {
+        if (H.test(n) && Array.isArray(d.mail.ns_ips[n])) nsIps[n] = d.mail.ns_ips[n].filter(function (ip) { return I.test(ip); }).slice(0, 4);
+      });
+      d.mail.ns_ips = nsIps;
+    }
     delete d.findings; delete d.score;
     return d;
   }
@@ -353,10 +431,15 @@
           if (data.domain !== state.result.meta.domain) { say("Die Datei gehört zu einer anderen Domain als der angezeigten."); return; }
           var r = state.result;
           r.tls = sanitizeTls(data.tls); r.web = sanitizeWeb(data.web);
+          r.smtp = sanitizeSmtp(data.smtp);
+          if (data.axfr) r.axfr = sanitizeAxfr(data.axfr);
+          var act = sanitizeActive(data.active, ownIps(r));
+          if (act) { r.active = act; r.meta.checks.active = true; }
           r.meta.checks.tls = true; r.meta.checks.web = true;
-          r.meta.mode = "browser_local";
+          r.meta.mode = data.deep ? "browser_deep" : "browser_local";
+          if (data.deep) r.meta.sources["Tiefenprüfung"] = "ok (" + (act ? Object.keys(act.hosts).length + " von " + act.scope.length + " Adressen mit offenen Ports" : "ohne Portprüfung") + ")";
           if (r.mail && r.mail.mta_sts && typeof data.mta_sts_mode === "string") r.mail.mta_sts.mode = data.mta_sts_mode.slice(0, 20);
-          r.meta.sources["Lokaler Collector"] = "ok (" + Object.keys(r.tls).length + " TLS, " + Object.keys(r.web).length + " HTTP, " +
+          r.meta.sources["Lokaler Collector"] = "ok (" + Object.keys(r.tls).length + " TLS, " + Object.keys(r.web).length + " HTTP, " + Object.keys(r.smtp).length + " Mailserver, " +
             String(data.platform || "").slice(0, 60) + ", " + String(data.generated || "").slice(0, 30) + ")";
           if (data.trust_store === false) r.meta.notes.push("Lokaler Collector ohne Wurzelzertifikate, Zertifikatsvertrauen nicht bewertet.");
           if (!Object.keys(r.tls).length && !Object.keys(r.web).length) say("Der Collector hat keinen Host erreicht. TLS und Web bleiben ungeprüft.");

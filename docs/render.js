@@ -5,7 +5,7 @@
   "use strict";
 
   var GRADE_COLORS = { A: "#37e39b", B: "#a3e635", C: "#ffc83d", D: "#ff8a3d", F: "#ff4d6a" };
-  var MODE_LABELS = { browser: "Browser (passiv)", browser_local: "Browser + lokaler Collector", osint: "OSINT (passiv)",
+  var MODE_LABELS = { browser: "Browser (passiv)", browser_local: "Browser + lokaler Collector", browser_deep: "Browser + lokaler Collector mit Tiefenprüfung", osint: "OSINT (passiv)",
     standard: "Standard (nicht-invasiv)", active: "Aktiv (mit nmap)" };
   var TRIAGE_LABELS = { accepted: "Akzeptiertes Risiko", false_positive: "Fehlalarm" };
   var REF_ORDER = ["ikt", "csf", "iso", "iec"];
@@ -241,7 +241,14 @@
       hasMx ? row("TLS-RPT", "tlsrpt", ["tlsrpt"], esc(mail.tlsrpt || "fehlt")) : "",
       row("CAA", "caa", ["caa_"], esc((mail.caa || []).join(" | ") || "fehlt")),
       "<tr><td>DNSSEC</td><td>" + (mail.dnssec === null || mail.dnssec === undefined ? naBadge("nicht prüfbar") : (mail.dnssec ? okBadge() : badge(worst(f, ["dnssec_"], rules) || "low", rules))) + "</td><td>" + (mail.dnssec ? "DS-Record vorhanden" : mail.dnssec === false ? "kein DS-Record" : "") + "</td></tr>",
-      row("Nameserver", "ns", ["ns_single"], esc((mail.ns || []).join(", ")))
+      row("Nameserver", "ns", ["ns_single", "ns_same_network", "zone_transfer"], esc((mail.ns || []).join(", ")) +
+        (r.axfr ? " <span class='muted'>(Zonentransfer: " + esc(Object.keys(r.axfr).filter(function (n) { return r.axfr[n].allowed; }).length ? "erlaubt" : "verweigert") + ")</span>" : "")),
+      (mail.mx_ptr || []).length ? "<tr><td>Reverse-DNS MX</td><td>" + (worst(f, ["mx_no_ptr"], rules) ? badge(worst(f, ["mx_no_ptr"], rules), rules) : okBadge()) + "</td><td class='mono wrap'>" +
+        esc(mail.mx_ptr.map(function (m) { return m.host + (m.ptr === false ? " (kein PTR)" : m.ptr ? " (PTR ok)" : " (nicht prüfbar)"); }).join(", ")) + "</td></tr>" : "",
+      hasMx ? "<tr><td>Transport (STARTTLS)</td><td>" + (Object.keys(r.smtp || {}).length ? (worst(f, ["smtp_"], rules) ? badge(worst(f, ["smtp_"], rules), rules) : okBadge()) : naBadge("lokal prüfen")) +
+        "</td><td class='mono wrap'>" + (Object.keys(r.smtp || {}).length ? esc(Object.keys(r.smtp).sort().map(function (m) {
+          var x = r.smtp[m]; return m + ": " + (x.starttls ? (x.version || "STARTTLS") + (x.verified === false ? ", Zertifikat ungültig" : "") : "kein STARTTLS");
+        }).join(" | ")) : "<span class='muted'>Port 25 ist im Browser nicht erreichbar. Der lokale Befehl prüft das.</span>") + "</td></tr>" : ""
     ].join("");
     return section("mail", "DNS & E-Mail-Sicherheit", table(["Prüfung", "Status", "Detail"], rows), false);
   }

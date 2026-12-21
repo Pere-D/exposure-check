@@ -290,8 +290,11 @@ def test_active_scope_must_match_domain_ips(rules, monkeypatch, tmp_path):
     from exposure_check import scanner
     monkeypatch.setattr(scanner, "DNS", ZoneDNS)
     monkeypatch.setattr(scanner, "_session", lambda: MockSession())
+    seen = {}
     monkeypatch.setattr(scanner, "load_collector", lambda: type("C", (), {"collect": staticmethod(
-        lambda d, h, log=None: {"tls": {}, "web": {}, "trust_store": True, "mta_sts_mode": None})})())
+        lambda d, h, log=None, **kw: seen.update(kw) or {"tls": {}, "web": {}, "trust_store": True, "mta_sts_mode": None,
+                                                         "smtp": {"mail.example.ch": {"starttls": False}},
+                                                         "axfr": {"ns1.provider.net": {"allowed": True, "records": 9}}})})())
     monkeypatch.setattr(scanner, "run_nmap", lambda nets, top_ports=1000: NMAP_XML.replace("192.0.2.10", "203.0.113.20"))
     scope = tmp_path / "scope.txt"
     scope.write_text("8.8.8.8\n")
@@ -300,7 +303,11 @@ def test_active_scope_must_match_domain_ips(rules, monkeypatch, tmp_path):
     assert "nicht zu den gefundenen IPs" in str(exc.value)
     scope.write_text("203.0.113.20\n")
     r = scanner.run_scan("example.ch", rules, mode="active", scope_file=str(scope), auth_ref="Auftrag 2026-17", lookalikes=False, log=lambda m: None)
-    assert r["meta"]["auth_ref"] == "Auftrag 2026-17" and "port_22" in {f["id"] for f in r["findings"]}
+    got = {f["id"] for f in r["findings"]}
+    assert r["meta"]["auth_ref"] == "Auftrag 2026-17" and "port_22" in got
+    # Aktiver Modus: Tiefenprüfung des Sammlers mit Mail- und Nameservern der Domain
+    assert seen["deep"] is True and "mail.example.ch" in seen["mx"] and seen["ns"] == ["ns1.provider.net"]
+    assert {"smtp_no_starttls", "zone_transfer", "mx_no_ptr"} <= got
 
 
 def test_shodan_404_falls_back_to_internetdb():

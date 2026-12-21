@@ -7,8 +7,8 @@
 <meta name="referrer" content="no-referrer">
 <title>exposure-check · Datenschutz und Nutzungshinweise</title>
 <meta name="theme-color" content="#060a12">
-<link rel="stylesheet" href="fonts.css?v=1.7.0">
-<link rel="stylesheet" href="style.css?v=1.7.0">
+<link rel="stylesheet" href="fonts.css?v=1.8.0">
+<link rel="stylesheet" href="style.css?v=1.8.0">
 </head>
 <body class="standalone">
 <header class="site wrap">
@@ -38,14 +38,15 @@
     <p>Verlauf (Datum, Score und Kurzliste der Findings je Domain) und Markierungen (akzeptiert, Fehlalarm) liegen im lokalen Speicher deines Browsers. Sie verlassen dein Gerät nicht. Der Speicher gilt technisch für alle Seiten unter derselben github.io-Adresse des Kontos. Mit «Verlauf löschen» entfernst du sie. Reports entstehen nur, wenn du sie exportierst.</p>
 
     <h2>Lokaler Collector</h2>
-    <p>Das Skript läuft auf deinem Rechner und verbindet sich mit den geprüften Hosts: HTTPS auf Port 443 (inklusive Test, ob die alten Versionen TLS 1.0 und 1.1 noch angenommen werden), HTTP auf Port 80 und die MTA-STS-Richtlinie unter mta-sts.&lt;domain&gt;. Die geprüften Hosts sehen dabei deine IP-Adresse. Die Prüfsumme im Befehl schützt vor einer beim Download veränderten Datei, nicht vor einem manipulierten Repository, weil Skript und Prüfsumme aus derselben Quelle stammen. Die erzeugte Datei enthält Zertifikatsdaten, die bewerteten Security-Header sowie Cookie-Namen mit Attributen, aber keine Cookie-Werte. Sie wird nirgendwohin hochgeladen, sondern nur in deinem Browser gelesen.</p>
+    <p>Das Skript läuft auf deinem Rechner und verbindet sich mit den geprüften Hosts: HTTPS auf Port 443 (inklusive Test, ob die alten Versionen TLS 1.0 und 1.1 noch angenommen werden), HTTP auf Port 80, robots.txt, security.txt, die MTA-STS-Richtlinie unter mta-sts.&lt;domain&gt; und die Mailserver der Domain auf Port 25 (EHLO und STARTTLS, es wird keine Mail verschickt). Die geprüften Systeme sehen dabei deine IP-Adresse.</p>
+    <p>Mit der Tiefenprüfung kommen aktive Testanfragen dazu: Abruf typischer Pfade offen liegender Dateien und Verwaltungsseiten, die HTTP-Methode TRACE, ein DNS-Zonentransfer bei den Nameservern und der Verbindungsaufbau zu 68 Ports der eigenen Adressen der Domain. Diese Anfragen fallen in Logs und Erkennungssystemen auf. Gespeichert werden nur Art und Pfad eines Fundes, nie der Inhalt. Die Prüfsumme im Befehl schützt vor einer beim Download veränderten Datei, nicht vor einem manipulierten Repository, weil Skript und Prüfsumme aus derselben Quelle stammen. Die erzeugte Datei enthält Zertifikatsdaten, die bewerteten Security-Header sowie Cookie-Namen mit Attributen, aber keine Cookie-Werte. Sie wird nirgendwohin hochgeladen, sondern nur in deinem Browser gelesen.</p>
 
     <h2>Nutzungshinweise</h2>
     <ul>
       <li>Die Ergebnisse sind eine automatisierte Aussensicht aus öffentlichen Quellen. Sie können veraltet, unvollständig oder falsch sein. Schwachstellen werden nur anhand von Versionsangaben vermutet und sind nicht verifiziert.</li>
       <li>Die Note ist ein Indikator, kein Testat und keine Zusicherung. Vor Entscheidungen oder der Weitergabe an Dritte sind die Findings zu prüfen.</li>
       <li>Reports über Dritte sind vertraulich zu behandeln und nicht zu veröffentlichen. Gefundene Schwächen sind dem Betroffenen oder dem BACS zu melden.</li>
-      <li>Aktive Tests (z. B. Port-Scans) fremder Systeme sind nur mit schriftlicher Erlaubnis des Eigentümers zulässig. Die Web-Version führt keine aktiven Tests durch.</li>
+      <li>Aktive Tests (z. B. die Tiefenprüfung oder Port-Scans) fremder Systeme sind nur mit schriftlicher Erlaubnis des Eigentümers zulässig. Die Web-Version selbst führt keine aktiven Tests durch, der Befehl für die Tiefenprüfung erscheint erst nach Bestätigung der Berechtigung.</li>
       <li>Die Software wird ohne Gewähr bereitgestellt (MIT-Lizenz). Eine Haftung für Schäden aus der Nutzung oder aus Entscheidungen auf Basis der Ergebnisse ist ausgeschlossen, soweit gesetzlich zulässig.</li>
     </ul>
 </main>

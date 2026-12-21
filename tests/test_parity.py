@@ -11,6 +11,13 @@ from exposure_check.evaluate import evaluate
 
 NODE = shutil.which("node")
 
+
+def deep_extras():
+    """Daten aus der Tiefenprüfung des lokalen Sammlers: Zonentransfer und SMTP."""
+    return {"axfr": {"ns1.example.ch": {"allowed": True, "records": 214}, "ns2.example.ch": {"allowed": False, "records": 0}},
+            "smtp": {"mx1.example.ch": {"starttls": False}, "mx2.example.ch": {"starttls": True, "version": "TLSv1.1", "verified": False, "verify_error": "self-signed certificate"},
+                     "mx3.example.ch": {"starttls": True, "version": "TLSv1.3", "verified": True}}}
+
 SCRIPT = r"""
 const fs = require('fs');
 const engine = require(process.argv[process.argv.length - 1] + '/engine.js');
@@ -35,7 +42,7 @@ def test_parity_sample(sample_raw, rules):
 
 
 @pytest.mark.skipif(NODE is None, reason="node nicht installiert")
-@pytest.mark.parametrize("mutation", ["no_mail", "browser_mode", "good_mail", "spf_variants", "v2_extras", "no_data"])
+@pytest.mark.parametrize("mutation", ["no_mail", "browser_mode", "good_mail", "spf_variants", "v2_extras", "no_data", "deep_checks"])
 def test_parity_variants(sample_raw, rules, mutation):
     raw = copy.deepcopy(sample_raw)
     if mutation == "no_mail":
@@ -65,6 +72,30 @@ def test_parity_variants(sample_raw, rules, mutation):
         raw["ips"]["192.0.2.200"] = {"ports": [5900], "vulns": [], "tags": [], "source": "internetdb", "manual": True, "shared": True}
         raw["hosts"][0]["provider"] = "Hostpoint"
         raw["cves"]["CVE-2021-41773"]["ransomware"] = True
+    elif mutation == "deep_checks":
+        raw.update(deep_extras())
+        raw["mail"]["mx_ptr"] = [{"host": "mx1.example.ch", "ip": "203.0.113.25", "ptr": False}, {"host": "mx2.example.ch", "ip": "203.0.113.26", "ptr": True},
+                                 {"host": "mx3.example.ch", "ip": "203.0.113.27", "ptr": None}]
+        raw["mail"]["ns_ips"] = {"ns2.example.ch": ["203.0.113.54"], "ns1.example.ch": ["203.0.113.53"], "ns3.example.ch": []}
+        raw["hosts"].append({"name": "jenkins-01.dev.example.ch", "ips": ["203.0.113.10"], "cname": [], "provider": None})
+        raw["hosts"].append({"name": "produktion.example.ch", "ips": ["203.0.113.10"], "cname": [], "provider": None})
+        raw["ips"]["203.0.113.10"]["cpes"] = ["cpe:/a:apache:http_server:2.4.49", "cpe:/a:php:php:7.4.3", "cpe:/a:openssl:openssl:1.0.2k"]
+        raw["ips"]["203.0.113.20"]["cpes"] = ["cpe:/a:microsoft:internet_information_services:10.0", "cpe:/a:php:php:8.3.1"]
+        raw["active"]["hosts"]["203.0.113.10"] = [{"port": 3306, "service": "mysql", "product": "MySQL 5.7.31", "version": None, "source": "connect"},
+                                                   {"port": 22, "service": "ssh", "product": "OpenSSH_7.4", "version": None, "source": "connect"}]
+        w = raw["web"]["example.ch"]
+        w["headers"]["content-security-policy"] = "default-src 'self'; SCRIPT-SRC 'self' 'unsafe-inline'  'unsafe-eval' https:;  script-src 'none'"
+        w.update(cors={"origin": "https://exposure-check.invalid", "credentials": True}, trace=True, security_txt_expired=True,
+                 robots=["/admin/", "/backup/"],
+                 page={"generator": "WordPress 6.2.1", "mixed": ["script http://cdn.example.net/a.js", "form http://example.ch/login"],
+                       "no_sri": ["cdn.example.net", "code.jquery.com"],
+                       "libs": [{"name": "jquery", "version": "1.12.4"}, {"name": "bootstrap", "version": "4.1.3"}, {"name": "lodash", "version": "4.17.21"},
+                                {"name": "angularjs", "version": "1.8.2"}, {"name": "unbekannt", "version": "1.0"}]},
+                 exposed=[{"kind": "repo", "path": "/.git/HEAD"}, {"kind": "env", "path": "/.env"}, {"kind": "debug", "path": "/server-status"},
+                          {"kind": "debug", "path": "/phpinfo.php"}, {"kind": "listing", "path": "/uploads/"}, {"kind": "admin", "path": "/wp-login.php"},
+                          {"kind": "backup", "path": "/backup.zip"}, {"kind": "fremd", "path": "/x"}])
+        raw["web"]["www.example.ch"]["cors"] = {"origin": "*", "credentials": False}
+        raw["web"]["www.example.ch"]["page"] = {"generator": "Hugo", "mixed": [], "no_sri": [], "libs": [{"name": "jquery", "version": "3.7.1"}]}
     elif mutation == "no_data":
         for rec in raw["ips"].values():
             rec["source"] = "Fehler"

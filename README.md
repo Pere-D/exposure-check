@@ -28,19 +28,25 @@ Domain eingeben (mehrere mit Komma für einen Vergleich), *Prüfen* klicken. All
 
 ### 2. Web-Version plus lokaler Collector
 
-Browser dürfen Zertifikate und Header fremder Websites nicht auslesen. Die Seite zeigt deshalb einen Befehl mit den gefundenen Hosts:
+Browser dürfen Zertifikate und Header fremder Websites nicht auslesen und erreichen keine Mailserver. Die Seite zeigt deshalb direkt unter der Note einen Befehl für PowerShell oder das Terminal, mit den gefundenen Hosts und Mailservern:
 
 ```bash
 mkdir -p ~/exposure-check-run && cd ~/exposure-check-run
 curl -fsSLO https://pere-d.github.io/exposure-check/collector/collect.py
 echo "<sha256>  collect.py" | shasum -a 256 -c - && \
-python3 -I collect.py --domain example.ch --hosts example.ch,www.example.ch
+python3 -I collect.py --domain example.ch --hosts example.ch,www.example.ch --mx mail.example.ch
 ```
 
-Das Skript ([collect.py](docs/collector/collect.py), nur Python-Standardbibliothek, für Windows [collect.ps1](docs/collector/collect.ps1)) schreibt `exposure-<domain>-lokal.json`. Diese Datei in die Seite ziehen. Der Collector
+Das Skript ([collect.py](docs/collector/collect.py), nur Python-Standardbibliothek, für Windows [collect.ps1](docs/collector/collect.ps1)) schreibt `exposure-<domain>-lokal.json`. Diese Datei in die Seite ziehen.
+
+**Standard** (nur Verbindungen wie ein Browser oder sendender Mailserver): TLS-Versionen und Zertifikate, Security-Header, CSP-Schwächen, CORS, Cookies, Mixed Content, Skripte ohne SRI, veraltete JavaScript-Bibliotheken, CMS-Version, robots.txt, security.txt, STARTTLS der Mailserver.
+
+**Tiefenprüfung** (`--deep`, in der Seite nur nach Bestätigung der Berechtigung): offen liegende `.git`, `.env`, Backups und Dumps, Status-, Debug- und Verwaltungsseiten, Verzeichnislisten, TRACE, DNS-Zonentransfer (`--ns`) und Verbindungsaufbau zu 68 kritischen Ports (`--scan-ips`, nur eigene Adressen, nie CDN oder Drittanbieter). Das sind aktive Testanfragen: nur für eigene Systeme oder mit schriftlicher Erlaubnis.
+
+Der Collector
 
 - verbindet sich nur mit öffentlichen Adressen und folgt Weiterleitungen nur innerhalb der Domain,
-- speichert nur die bewerteten Header sowie Cookie-Namen mit Attributen, keine Cookie-Werte,
+- speichert nur die bewerteten Header, Cookie-Namen mit Attributen und Fundstellen (Art und Pfad), nie Cookie-Werte oder den Inhalt gefundener Dateien,
 - warnt bei SSL-Inspection (z. B. FortiGate, Zscaler). Dann zeigen die TLS-Werte den Proxy und werden nicht bewertet. Am besten ausserhalb des Firmennetzes ausführen.
 
 ### 3. Kommandozeile
@@ -154,4 +160,4 @@ MIT
 
 ## Gestaltung und Schriften
 
-Die Startseite zeigt Eingabe, Ergebnis und eine animierte Bühne: eine Punkt-Weltkarte, die auf die gefundenen Adressen zoomt, und ein Büro voller Analysten an Bildschirmen, die man hochheben, werfen und befehligen kann (Pause hält die Prüfung an), dazu eine Schritt-Anzeige und ein Finale mit Noten-Enthüllung. Die Kartendaten stammen aus Natural Earth (Public Domain). Alle Erklärungen stehen in der [Doku](https://pere-d.github.io/exposure-check/doku.html). Die Oberfläche nutzt die selbst gehosteten Schriften Chakra Petch, IBM Plex Sans und IBM Plex Mono (SIL Open Font License 1.1, Lizenztexte unter `docs/fonts/`). Es werden keine Schriften von Dritten nachgeladen. Der Druck und der PDF-Export schalten auf ein helles Schema um.
+Die Startseite zeigt Eingabe, Ergebnis und eine animierte Bühne: eine Punkt-Weltkarte, die auf die gefundenen Adressen zoomt, und ein Büro voller Analysten, die mit dem Rücken zu uns an ihren Bildschirmen sitzen. Das Team, das gerade dran ist, zeigt die echten Funde auf seinen Bildschirmen, die anderen schauen Videos oder legen Karten. Man kann sie hochheben, werfen und befehligen (Pause hält die Prüfung an). Dazu eine Schritt-Anzeige und ein Finale, in dem die Note als Stempel erscheint und das Büro sie auf Schildern hochhält. Die Kartendaten stammen aus Natural Earth (Public Domain). Alle Erklärungen stehen in der [Doku](https://pere-d.github.io/exposure-check/doku.html). Die Oberfläche nutzt die selbst gehosteten Schriften Chakra Petch, IBM Plex Sans und IBM Plex Mono (SIL Open Font License 1.1, Lizenztexte unter `docs/fonts/`). Es werden keine Schriften von Dritten nachgeladen. Der Druck und der PDF-Export schalten auf ein helles Schema um.

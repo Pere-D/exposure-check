@@ -3,27 +3,38 @@
   exposure-check Collector für Windows (Beta).
 
 .DESCRIPTION
-  Prüft TLS (Zertifikat, Protokollversionen) und HTTP (Security-Header, Cookies,
-  Weiterleitungen) für Hosts einer Domain und schreibt das Ergebnis als JSON.
-  Die Datei wird anschliessend in die Weboberfläche gezogen.
-  Es werden nur normale Client-Verbindungen zu öffentlichen Adressen aufgebaut, wie ein Browser sie macht. Kein Port-Scan.
-  Gespeichert werden nur die bewerteten Header und Cookie-Namen mit Attributen, keine Cookie-Werte.
-  Läuft mit Windows PowerShell 5.1 und PowerShell 7.
+  Prüft für Hosts einer Domain TLS (Zertifikat, Protokollversionen), HTTP (Security-Header, Cookies,
+  Weiterleitungen, CORS, eingebundene Skripte, robots.txt, security.txt) und den Mail-Transport (STARTTLS)
+  und schreibt das Ergebnis als JSON. Die Datei wird anschliessend in die Weboberfläche gezogen.
+
+  Standard: nur normale Client-Verbindungen zu öffentlichen Adressen, wie ein Browser oder ein sendender
+  Mailserver sie aufbaut. Kein Port-Scan, keine Testanfragen.
+
+  -Deep (Tiefenprüfung): sucht zusätzlich offen liegende Dateien (.git, .env, Backups), Status- und
+  Verwaltungsseiten, prüft TRACE und den DNS-Zonentransfer und mit -ScanIps eine feste Liste von Ports.
+  Das sind aktive Testanfragen. Nur mit Erlaubnis des Betreibers ausführen.
+
+  Gespeichert werden nur die bewerteten Header, Cookie-Namen mit Attributen und Fundstellen (Pfad und Art),
+  nie Cookie-Werte und nie der Inhalt gefundener Dateien. Läuft mit Windows PowerShell 5.1 und PowerShell 7.
 
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File .\collect.ps1 -Domain example.ch -Hosts "example.ch,www.example.ch"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\collect.ps1 -Domain example.ch -Hosts "example.ch,www.example.ch" -Mx "mail.example.ch"
 #>
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)][string]$Domain,
   [string]$Hosts = "",
   [string]$Out = "",
+  [string]$Mx = "",
+  [string]$Ns = "",
+  [string]$ScanIps = "",
+  [switch]$Deep,
   [int]$TimeoutMs = 7000,
   [switch]$AllowPrivate
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '1.1.2'
+$Version = '1.2.0'
 $UA = "exposure-check-collector/$Version (+https://github.com/Pere-D/exposure-check)"
 $HostRe = '^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$'
 
@@ -75,6 +86,152 @@ public static class EcTls {
       }
     }
     return res;
+  }
+}
+"@
+}
+
+if (-not ('EcNet12' -as [type])) {
+  Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Threading.Tasks;
+
+public class EcSmtpResult {
+  public bool Ehlo;
+  public bool StartTls;
+  public string Protocol = "";
+  public string PolicyErrors = "";
+  public string TlsError = "";
+  public string[] ChainStatus = new string[0];
+}
+
+public static class EcNet12 {
+  static TcpClient Connect(string host, int port, int timeoutMs) {
+    TcpClient tcp = new TcpClient();
+    IAsyncResult ar = tcp.BeginConnect(host, port, null, null);
+    if (!ar.AsyncWaitHandle.WaitOne(timeoutMs)) { tcp.Close(); throw new TimeoutException("connect timeout"); }
+    tcp.EndConnect(ar);
+    tcp.ReceiveTimeout = timeoutMs;
+    tcp.SendTimeout = timeoutMs;
+    return tcp;
+  }
+  static string ReadLine(Stream s) {
+    StringBuilder sb = new StringBuilder();
+    while (sb.Length < 1024) { int b = s.ReadByte(); if (b < 0 || b == 10) break; if (b != 13) sb.Append((char)b); }
+    return sb.ToString();
+  }
+  static int ReadReply(Stream s, List<string> lines) {
+    while (true) { string l = ReadLine(s); if (l.Length == 0) break; lines.Add(l); if (l.Length < 4 || l[3] != '-') break; }
+    if (lines.Count == 0) return 0;
+    string last = lines[lines.Count - 1];
+    int code;
+    return (last.Length >= 3 && int.TryParse(last.Substring(0, 3), out code)) ? code : 0;
+  }
+  static void Send(Stream s, string cmd) { byte[] b = Encoding.ASCII.GetBytes(cmd + "\r\n"); s.Write(b, 0, b.Length); s.Flush(); }
+  static byte[] ReadExact(Stream s, int n) {
+    byte[] b = new byte[n]; int got = 0;
+    try { while (got < n) { int k = s.Read(b, got, n - got); if (k <= 0) return null; got += k; } } catch { return null; }
+    return b;
+  }
+
+  // Wie ein sendender Mailserver: EHLO, STARTTLS, Handshake, QUIT. Es wird keine Mail verschickt.
+  public static EcSmtpResult Smtp(string host, int port, SslProtocols protocols, int timeoutMs) {
+    EcSmtpResult r = new EcSmtpResult();
+    using (TcpClient tcp = Connect(host, port, timeoutMs)) {
+      NetworkStream ns = tcp.GetStream();
+      ns.ReadTimeout = timeoutMs; ns.WriteTimeout = timeoutMs;
+      List<string> lines = new List<string>();
+      if (ReadReply(ns, lines) != 220) return r;
+      Send(ns, "EHLO exposure-check.invalid"); lines.Clear();
+      if (ReadReply(ns, lines) != 250) return r;
+      r.Ehlo = true;
+      foreach (string l in lines) { if (l.Length > 4 && l.Substring(4).Trim().ToUpperInvariant().StartsWith("STARTTLS")) { r.StartTls = true; } }
+      if (!r.StartTls) { try { Send(ns, "QUIT"); } catch { } return r; }
+      Send(ns, "STARTTLS"); lines.Clear();
+      if (ReadReply(ns, lines) != 220) { r.StartTls = false; return r; }
+      RemoteCertificateValidationCallback cb = delegate (object s, X509Certificate c, X509Chain ch, SslPolicyErrors e) {
+        r.PolicyErrors = e.ToString();
+        List<string> st = new List<string>();
+        if (ch != null) { foreach (X509ChainStatus cs in ch.ChainStatus) { st.Add(cs.Status.ToString()); } }
+        r.ChainStatus = st.ToArray();
+        return true;
+      };
+      try {
+        using (SslStream ssl = new SslStream(ns, false, cb)) {
+          ssl.ReadTimeout = timeoutMs; ssl.WriteTimeout = timeoutMs;
+          ssl.AuthenticateAsClient(host, null, protocols, false);
+          r.Protocol = ssl.SslProtocol.ToString();
+          try { byte[] q = Encoding.ASCII.GetBytes("QUIT\r\n"); ssl.Write(q, 0, q.Length); } catch { }
+        }
+      } catch (Exception ex) { r.TlsError = ex.GetBaseException().Message; }
+    }
+    return r;
+  }
+
+  // Zonentransfer: -1 Fehler, 0 verweigert, sonst Anzahl gelieferter Einträge. Die Einträge selbst werden nicht gespeichert.
+  public static int Axfr(string host, string domain, int port, int timeoutMs) {
+    byte[] q;
+    using (MemoryStream m = new MemoryStream()) {
+      int id = new Random().Next(0, 65535);
+      m.WriteByte((byte)(id >> 8)); m.WriteByte((byte)(id & 255));
+      byte[] hdr = new byte[] { 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 };
+      m.Write(hdr, 0, hdr.Length);
+      foreach (string label in domain.Split('.')) { byte[] lb = Encoding.ASCII.GetBytes(label); m.WriteByte((byte)lb.Length); m.Write(lb, 0, lb.Length); }
+      m.WriteByte(0); m.WriteByte(0); m.WriteByte(252); m.WriteByte(0); m.WriteByte(1);
+      q = m.ToArray();
+    }
+    try {
+      using (TcpClient tcp = Connect(host, port, timeoutMs)) {
+        NetworkStream ns = tcp.GetStream();
+        ns.ReadTimeout = timeoutMs;
+        byte[] len = new byte[] { (byte)(q.Length >> 8), (byte)(q.Length & 255) };
+        ns.Write(len, 0, 2); ns.Write(q, 0, q.Length);
+        int records = 0; DateTime end = DateTime.UtcNow.AddSeconds(20);
+        for (int i = 0; i < 400; i++) {
+          byte[] lb = ReadExact(ns, 2); if (lb == null) break;
+          byte[] data = ReadExact(ns, (lb[0] << 8) | lb[1]); if (data == null || data.Length < 12) break;
+          int flags = (data[2] << 8) | data[3], an = (data[6] << 8) | data[7];
+          if ((flags & 15) != 0 || an == 0) break;
+          records += an;
+          if (DateTime.UtcNow > end) break;
+        }
+        return records;
+      }
+    } catch { return -1; }
+  }
+
+  // TCP-Verbindungsaufbau zu einer festen Portliste, parallel. Ergebnis: "ip|port|banner" je offenem Port.
+  public static string[] Scan(string[] ips, int[] ports, int[] bannerPorts, int timeoutMs) {
+    List<string> jobs = new List<string>();
+    foreach (string ip in ips) { foreach (int p in ports) { jobs.Add(ip + "|" + p); } }
+    List<string> open = new List<string>();
+    object gate = new object();
+    ParallelOptions po = new ParallelOptions();
+    po.MaxDegreeOfParallelism = 48;
+    Parallel.ForEach(jobs, po, delegate (string job) {
+      string[] parts = job.Split('|');
+      int port = int.Parse(parts[1]);
+      try {
+        using (TcpClient tcp = Connect(parts[0], port, timeoutMs)) {
+          string banner = "";
+          if (Array.IndexOf(bannerPorts, port) >= 0) {
+            NetworkStream ns = tcp.GetStream(); ns.ReadTimeout = 3000;
+            byte[] b = new byte[200]; int n = 0;
+            try { n = ns.Read(b, 0, b.Length); } catch { }
+            if (n > 0) { banner = Encoding.GetEncoding(28591).GetString(b, 0, n); }
+          }
+          lock (gate) { open.Add(job + "|" + banner); }
+        }
+      } catch { }
+    });
+    return open.ToArray();
   }
 }
 "@
@@ -225,9 +382,10 @@ function Split-SetCookie([string]$raw) {
   return @($out)
 }
 
-function Invoke-HttpOnce([string]$Url, [bool]$ReadBody) {
+function Invoke-HttpOnce([string]$Url, [bool]$ReadBody, [string]$Method = 'GET', [string]$Origin = '', [int]$MaxBody = 65536, [bool]$Raw = $false) {
   $req = [System.Net.HttpWebRequest]::Create($Url)
-  $req.Method = 'GET'
+  $req.Method = $Method
+  if ($Origin) { $req.Headers['Origin'] = $Origin }
   $req.AllowAutoRedirect = $false
   $req.Timeout = $TimeoutMs
   $req.ReadWriteTimeout = $TimeoutMs
@@ -251,20 +409,30 @@ function Invoke-HttpOnce([string]$Url, [bool]$ReadBody) {
     }
     $body = ''
     if ($ReadBody) {
-      $reader = New-Object System.IO.StreamReader($resp.GetResponseStream())
-      $buf = New-Object char[] 65536
-      $n = $reader.Read($buf, 0, $buf.Length)
-      if ($n -gt 0) { $body = New-Object string($buf, 0, $n) }
-      $reader.Dispose()
+      $enc = if ($Raw) { [Text.Encoding]::GetEncoding(28591) } else { [Text.Encoding]::UTF8 }
+      $stream = $resp.GetResponseStream()
+      $ms = New-Object System.IO.MemoryStream
+      $buf = New-Object byte[] 16384
+      while ($ms.Length -lt $MaxBody) {
+        $n = $stream.Read($buf, 0, [math]::Min($buf.Length, $MaxBody - $ms.Length))
+        if ($n -le 0) { break }
+        $ms.Write($buf, 0, $n)
+      }
+      $body = $enc.GetString($ms.ToArray())
+      $ms.Dispose(); $stream.Dispose()
     }
-    return [ordered]@{ url = $Url; status = [int]$resp.StatusCode; headers = $headers; cookies = $cookies; location = [string]$resp.Headers['Location']; body = $body; offsite = $false }
+    $acao = [string]$resp.Headers['Access-Control-Allow-Origin']
+    if ($acao.Length -gt 200) { $acao = $acao.Substring(0, 200) }
+    return [ordered]@{ url = $Url; status = [int]$resp.StatusCode; headers = $headers; cookies = $cookies; location = [string]$resp.Headers['Location']; body = $body; offsite = $false
+      acao = $acao; acac = ([string]$resp.Headers['Access-Control-Allow-Credentials']).Trim().ToLowerInvariant() -eq 'true'
+      ctype = ([string]$resp.ContentType).ToLowerInvariant(); auth = [string]$resp.Headers['WWW-Authenticate'] }
   } finally { $resp.Close() }
 }
 
-function Invoke-Fetch([string]$Url, [bool]$Follow = $true, [bool]$ReadBody = $false) {
+function Invoke-Fetch([string]$Url, [bool]$Follow = $true, [bool]$ReadBody = $false, [string]$Origin = '', [int]$MaxBody = 65536, [bool]$Raw = $false) {
   $hops = @()
   for ($i = 0; $i -le 5; $i++) {
-    $hop = Invoke-HttpOnce $Url $ReadBody
+    $hop = Invoke-HttpOnce $Url $ReadBody 'GET' $Origin $MaxBody $Raw
     $hops += , $hop
     if ($Follow -and @(301, 302, 303, 307, 308) -contains $hop.status -and $hop.location) {
       $next = (New-Object System.Uri((New-Object System.Uri($Url)), $hop.location)).AbsoluteUri
@@ -273,7 +441,7 @@ function Invoke-Fetch([string]$Url, [bool]$Follow = $true, [bool]$ReadBody = $fa
       $nu = [System.Uri]$next
       $okScheme = (($nu.Scheme -eq 'http' -or $nu.Scheme -eq 'https') -and ($AllowPrivate -or $nu.Port -eq 80 -or $nu.Port -eq 443))
       if (-not $okScheme -or -not ($nh -eq $Domain -or $nh.EndsWith(".$Domain")) -or -not (Test-PublicHost $nh)) {
-        $hops += , ([ordered]@{ url = $next; status = $hop.status; headers = [ordered]@{}; cookies = @(); location = ''; body = ''; offsite = $true })
+        $hops += , ([ordered]@{ url = $next; status = $hop.status; headers = [ordered]@{}; cookies = @(); location = ''; body = ''; offsite = $true; acao = ''; acac = $false; ctype = ''; auth = '' })
         break
       }
       $Url = $next
@@ -284,10 +452,65 @@ function Invoke-Fetch([string]$Url, [bool]$Follow = $true, [bool]$ReadBody = $fa
   return , $hops
 }
 
+# ------------------------------------------------------------------ Seiteninhalt (gleiche Muster wie collect.py)
+$CorsProbe = 'https://exposure-check.invalid'
+$ScriptRe = '(?i)<script\b[^>]*?\bsrc\s*=\s*["'']?([^"''\s>]+)[^>]*>'
+$GeneratorRe = '(?i)<meta\b[^>]*?\bname\s*=\s*["'']generator["''][^>]*?\bcontent\s*=\s*["'']([^"''<>]{1,100})["'']|<meta\b[^>]*?\bcontent\s*=\s*["'']([^"''<>]{1,100})["''][^>]*?\bname\s*=\s*["'']generator["'']'
+$MixedRe = '(?i)<(form|iframe)\b[^>]*?\b(?:action|src)\s*=\s*["'']?(http://[^"''\s>]+)'
+$LibPatterns = @(
+  @('jquery', '/jquery[@/-]v?(\d+(?:\.\d+){1,3})|/jquery(?:\.slim)?(?:\.min)?\.js\?ver=(\d+(?:\.\d+){1,3})'),
+  @('jquery-ui', '/(?:jquery-?ui|jqueryui)[@/-]v?(\d+(?:\.\d+){1,3})|/ui/(\d+(?:\.\d+){1,3})/jquery-ui'),
+  @('bootstrap', '/bootstrap[@/-]v?(\d+(?:\.\d+){1,3})|/bootstrap(?:\.bundle)?(?:\.min)?\.js\?ver=(\d+(?:\.\d+){1,3})'),
+  @('lodash', '/lodash(?:\.js)?[@/-]v?(\d+(?:\.\d+){1,3})'),
+  @('angularjs', '/angular(?:\.js|js)?[@/-]v?(1\.\d+(?:\.\d+)?)')
+)
+$RobotsRe = '(?i)backup|\bbak\b|private|intern|secret|geheim|vertraulich|confidential|config|\.git|\.env|dump|\.sql|database|phpmyadmin|staging|passw|/old|/tmp|/dev/|/test'
+
+function Test-InDomain([string]$h) { return ($h -eq $Domain -or $h.EndsWith(".$Domain")) }
+
+function Get-PageInfo([string]$Body) {
+  $mixed = New-Object System.Collections.Generic.List[string]
+  $noSri = New-Object System.Collections.Generic.List[string]
+  $libs = New-Object System.Collections.Generic.List[object]
+  foreach ($m in [regex]::Matches($Body, $ScriptRe)) {
+    $tag = $m.Value; $src = $m.Groups[1].Value.Trim(); $low = $src.ToLowerInvariant()
+    if ($low.StartsWith('http://')) { $mixed.Add('script ' + (Remove-Query $src)) }
+    $ext = $null
+    if ($low.StartsWith('http://') -or $low.StartsWith('https://') -or $low.StartsWith('//')) {
+      try { $ext = ([System.Uri]$(if ($low.StartsWith('//')) { 'https:' + $src } else { $src })).Host.ToLowerInvariant() } catch { $ext = $null }
+    }
+    if ($ext -and -not (Test-InDomain $ext) -and -not $tag.ToLowerInvariant().Contains('integrity=') -and -not $noSri.Contains($ext)) { $noSri.Add($ext) }
+    foreach ($lp in $LibPatterns) {
+      $v = [regex]::Match($low, $lp[1])
+      if ($v.Success) {
+        $ver = if ($v.Groups[1].Success) { $v.Groups[1].Value } else { $v.Groups[2].Value }
+        if (-not ($libs | Where-Object { $_.name -eq $lp[0] -and $_.version -eq $ver })) { $libs.Add([ordered]@{ name = $lp[0]; version = $ver }) }
+      }
+    }
+  }
+  foreach ($m in [regex]::Matches($Body, $MixedRe)) { $mixed.Add($m.Groups[1].Value.ToLowerInvariant() + ' ' + (Remove-Query $m.Groups[2].Value)) }
+  $gen = [regex]::Match($Body, $GeneratorRe)
+  $generator = $null
+  if ($gen.Success) { $generator = $(if ($gen.Groups[1].Success) { $gen.Groups[1].Value } else { $gen.Groups[2].Value }).Trim() }
+  $sorted = @($noSri | Sort-Object)
+  return [ordered]@{ generator = $generator; mixed = @($mixed | Select-Object -First 5); no_sri = @($sorted | Select-Object -First 10); libs = @($libs | Select-Object -First 10) }
+}
+
+function Test-SecurityTxtExpired([string]$Body) {
+  $m = [regex]::Match($Body, '(?im)^expires:\s*(\S+)')
+  if (-not $m.Success) { return $false }
+  $when = [datetimeoffset]::MinValue
+  if ([datetimeoffset]::TryParse($m.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$when)) {
+    return ($when -lt [datetimeoffset]::UtcNow)
+  }
+  return $false
+}
+
 function Invoke-HttpProbe([string]$HostName, [bool]$CheckSecurityTxt) {
   $res = [ordered]@{ host = $HostName }
   try {
-    $hops = Invoke-Fetch "https://$HostName/"
+    # Die Anfrage nennt eine fremde Herkunft. Übernimmt der Server sie samt Anmeldedaten, ist CORS falsch eingestellt.
+    $hops = Invoke-Fetch "https://$HostName/" $true $true $CorsProbe 262144
     $final = $hops[-1]
     $finalHost = ([System.Uri]$final.url).Host.ToLowerInvariant()
     $allCookies = @()
@@ -298,6 +521,10 @@ function Invoke-HttpProbe([string]$HostName, [bool]$CheckSecurityTxt) {
     $res.same_site = ((-not $final.offsite) -and ($finalHost -eq $Domain -or $finalHost.EndsWith(".$Domain")))
     $res.headers = $final.headers
     $res.cookies = @($allCookies)
+    if ($res.same_site) {
+      if ($final.acao) { $res.cors = [ordered]@{ origin = $final.acao; credentials = [bool]$final.acac } }
+      $res.page = Get-PageInfo $final.body
+    }
   } catch { $res.https = $false }
   try {
     $hop = (Invoke-Fetch "http://$HostName/" $false)[0]
@@ -309,9 +536,141 @@ function Invoke-HttpProbe([string]$HostName, [bool]$CheckSecurityTxt) {
     try {
       $hop = (Invoke-Fetch "https://$HostName/.well-known/security.txt" $true $true)[-1]
       $res.security_txt = ($hop.status -eq 200 -and $hop.body.ToLowerInvariant().Contains('contact:'))
+      if ($res.security_txt -and (Test-SecurityTxtExpired $hop.body)) { $res.security_txt_expired = $true }
     } catch { $res.security_txt = $false }
+    try {
+      $hop = (Invoke-Fetch "https://$HostName/robots.txt" $true $true)[-1]
+      $head = $hop.body.Substring(0, [math]::Min(500, $hop.body.Length)).ToLowerInvariant()
+      if ($hop.status -eq 200 -and -not $head.Contains('<html')) {
+        $paths = New-Object System.Collections.Generic.List[string]
+        foreach ($line in ($hop.body -split "`n")) {
+          $m = [regex]::Match($line, '(?i)^\s*disallow:\s*(/\S*)')
+          if ($m.Success -and $m.Groups[1].Value -match $RobotsRe) {
+            $pth = Remove-Query $m.Groups[1].Value
+            if ($pth.Length -gt 80) { $pth = $pth.Substring(0, 80) }
+            if (-not $paths.Contains($pth)) { $paths.Add($pth) }
+          }
+        }
+        if ($paths.Count) { $res.robots = @($paths | Select-Object -First 8) }
+      }
+    } catch { }
   }
   return $res
+}
+
+# ------------------------------------------------------------------ Mail-Transport
+function Invoke-SmtpProbe([string]$HostName) {
+  if (-not (Test-PublicHost $HostName)) { return $null }
+  $r = $null
+  foreach ($proto in @('None', 'Tls12')) {
+    $p = Get-Proto $proto
+    if ($null -eq $p) { continue }
+    # Fehler vor dem Handshake (Port 25 gesperrt, keine Antwort): kein Befund
+    try { $r = [EcNet12]::Smtp($HostName, 25, $p, 8000) } catch { return $null }
+    if (-not $r.TlsError) { break }
+  }
+  if ($null -eq $r -or -not $r.Ehlo) { return $null }
+  $res = [ordered]@{ starttls = [bool]$r.StartTls }
+  if ($r.StartTls -and $r.TlsError) { return $res }       # Handshake gescheitert, z. B. nur Protokolle, die Windows abgeschaltet hat
+  if ($r.StartTls) {
+    $res.version = if ($ProtoNames[$r.Protocol]) { $ProtoNames[$r.Protocol] } else { $r.Protocol }
+    if ($r.PolicyErrors -eq 'None') { $res.verified = $true }
+    else {
+      $res.verified = $false
+      $res.verify_error = if ($r.PolicyErrors -match 'NameMismatch') { "Zertifikat passt nicht zu $HostName" }
+                          elseif ($r.ChainStatus -contains 'NotTimeValid') { 'certificate has expired' }
+                          else { 'Zertifikatskette: ' + (($r.ChainStatus | Select-Object -Unique) -join ', ') }
+    }
+  }
+  return $res
+}
+
+# ------------------------------------------------------------------ Tiefenprüfung (nur mit -Deep)
+function Test-EnvBody([string]$b) {
+  if ($b.Substring(0, [math]::Min(500, $b.Length)).ToLowerInvariant().Contains('<html')) { return $false }
+  $keys = @([regex]::Matches($b, '(?m)^\s*(?:export\s+)?([A-Z][A-Z0-9_]{1,40})\s*=') | ForEach-Object { $_.Groups[1].Value })
+  return ($keys.Count -ge 2 -and @($keys | Where-Object { $_ -cmatch 'PASS|SECRET|KEY|TOKEN|DB_|DATABASE|APP_|AWS_|SMTP|MAIL_' }).Count -gt 0)
+}
+function Test-SqlBody([string]$b) {
+  return (-not $b.Substring(0, [math]::Min(500, $b.Length)).ToLowerInvariant().Contains('<html') -and $b -match '(?i)CREATE TABLE|INSERT INTO|-- MySQL dump|-- PostgreSQL database dump')
+}
+# Ein Treffer zählt nur, wenn die Antwort das typische Merkmal der Datei trägt (Schutz vor Soft-404)
+$Exposed = @(
+  @('repo', '/.git/HEAD', { param($b, $r) $b -cmatch '^(ref: refs/|[0-9a-f]{40}\s*$)' }),
+  @('repo', '/.git/config', { param($b, $r) $b.Contains('[core]') -and -not $b.ToLowerInvariant().Contains('<html') }),
+  @('repo', '/.svn/wc.db', { param($b, $r) $b.StartsWith('SQLite format 3') }),
+  @('repo', '/.hg/requires', { param($b, $r) $b -cmatch '^(revlogv1|store|fncache|dotencode)\s' }),
+  @('env', '/.env', { param($b, $r) Test-EnvBody $b }),
+  @('env', '/.env.production', { param($b, $r) Test-EnvBody $b }),
+  @('env', '/.env.local', { param($b, $r) Test-EnvBody $b }),
+  @('env', '/config.json', { param($b, $r) $r.ctype.Contains('json') -and $b -match '(?i)"(db_?pass(word)?|secret|api_?key|private_?key|client_secret)"\s*:' }),
+  @('backup', '/backup.zip', { param($b, $r) $b.StartsWith("PK$([char]3)$([char]4)") }),
+  @('backup', '/backup.tar.gz', { param($b, $r) $b.StartsWith("$([char]0x1f)$([char]0x8b)") }),
+  @('backup', '/backup.sql', { param($b, $r) Test-SqlBody $b }),
+  @('backup', '/dump.sql', { param($b, $r) Test-SqlBody $b }),
+  @('backup', '/database.sql', { param($b, $r) Test-SqlBody $b }),
+  @('backup', '/db.sql', { param($b, $r) Test-SqlBody $b }),
+  @('backup', '/wp-config.php.bak', { param($b, $r) $b.Contains('<?php') -and $b.Contains('DB_') }),
+  @('backup', '/wp-config.php~', { param($b, $r) $b.Contains('<?php') -and $b.Contains('DB_') }),
+  @('backup', '/config.php.bak', { param($b, $r) $b.Contains('<?php') }),
+  @('backup', '/web.config.bak', { param($b, $r) $b.Contains('<configuration') }),
+  @('listing', '/.DS_Store', { param($b, $r) $b.StartsWith("$([char]0)$([char]0)$([char]0)$([char]1)Bud1") }),
+  @('debug', '/server-status', { param($b, $r) $b.Contains('Apache Server Status') }),
+  @('debug', '/server-info', { param($b, $r) $b.Contains('Apache Server Information') }),
+  @('debug', '/phpinfo.php', { param($b, $r) $b.Contains('phpinfo()') -or ($b.Contains('PHP Version') -and $b.Contains('PHP License')) }),
+  @('debug', '/info.php', { param($b, $r) $b.Contains('phpinfo()') -or ($b.Contains('PHP Version') -and $b.Contains('PHP License')) }),
+  @('debug', '/actuator/env', { param($b, $r) $b.Contains('"propertySources"') -or $b.Contains('"activeProfiles"') }),
+  @('debug', '/actuator/heapdump', { param($b, $r) $b.StartsWith('JAVA PROFILE') }),
+  @('debug', '/elmah.axd', { param($b, $r) $b.Contains('Error Log for') }),
+  @('debug', '/trace.axd', { param($b, $r) $b.Contains('Application Trace') }),
+  @('debug', '/_profiler/', { param($b, $r) $b.Contains('Symfony Profiler') }),
+  @('debug', '/swagger-ui.html', { param($b, $r) $b.ToLowerInvariant().Contains('swagger-ui') }),
+  @('debug', '/v2/api-docs', { param($b, $r) $b.Contains('"swagger"') -and $b.Contains('"paths"') }),
+  @('admin', '/wp-login.php', { param($b, $r) $b.Contains('user_login') -or $b.Contains('wp-submit') }),
+  @('admin', '/administrator/', { param($b, $r) $b.Contains('com_login') -or $b.Contains('mod-login') }),
+  @('admin', '/typo3/', { param($b, $r) $b.Contains('TYPO3') -and ($b.ToLowerInvariant().Contains('login') -or $b.Contains('Backend')) }),
+  @('admin', '/phpmyadmin/', { param($b, $r) $b.Contains('phpMyAdmin') }),
+  @('admin', '/manager/html', { param($b, $r) $r.auth.Contains('Tomcat Manager') -or $b.Contains('Tomcat Web Application Manager') }),
+  @('admin', '/user/login', { param($b, $r) $b.Contains('Drupal') -and $b.Contains('user-login') }),
+  @('admin', '/admin/login/', { param($b, $r) $b.Contains('Django') -and $b.Contains('csrfmiddlewaretoken') }),
+  @('admin', '/jenkins/login', { param($b, $r) $b.Contains('Jenkins') -and $b.Contains('j_username') }),
+  @('admin', '/login', { param($b, $r) ($b.Contains('Jenkins') -and $b.Contains('j_username')) -or ($b.Contains('Grafana') -and $b.ToLowerInvariant().Contains('grafana')) })
+)
+$ListingDirs = @('/', '/uploads/', '/files/', '/backup/', '/backups/', '/data/', '/images/', '/download/', '/temp/', '/tmp/')
+
+function Invoke-ExposedProbe([string]$HostName) {
+  # Gespeichert werden nur Art und Pfad eines Fundes, nie der Inhalt.
+  $base = "https://$HostName"
+  try { [void](Invoke-HttpOnce "$base/" $false) } catch { $base = "http://$HostName" }
+  $found = New-Object System.Collections.Generic.List[object]
+  foreach ($e in $Exposed) {
+    try { $hop = Invoke-HttpOnce ($base + $e[1]) $true 'GET' '' 8192 $true } catch { continue }
+    $ok = ($hop.status -eq 200) -or ($e[0] -eq 'admin' -and $hop.status -eq 401)
+    if ($ok -and (& $e[2] $hop.body $hop)) { $found.Add([ordered]@{ kind = $e[0]; path = $e[1] }) }
+    Start-Sleep -Milliseconds 50
+  }
+  foreach ($d in $ListingDirs) {
+    try { $hop = Invoke-HttpOnce ($base + $d) $true 'GET' '' 16384 } catch { continue }
+    if ($hop.status -eq 200 -and $hop.body -match '(?i)<title>\s*(Index of /|Directory listing for /)|\[To Parent Directory\]') { $found.Add([ordered]@{ kind = 'listing'; path = $d }) }
+  }
+  $trace = $false
+  try { $hop = Invoke-HttpOnce "$base/" $true 'TRACE' '' 4096; $trace = ($hop.status -eq 200 -and $hop.body.Contains('TRACE / HTTP')) } catch { }
+  return [ordered]@{ exposed = @($found); trace = $trace }
+}
+
+$ScanPorts = @(21, 22, 23, 102, 110, 111, 135, 139, 143, 389, 445, 502, 636, 789, 873, 1433, 1521, 1723, 1883, 1911, 1962, 2049, 2082,
+  2083, 2086, 2087, 2375, 2376, 2379, 2404, 2455, 3306, 3389, 4840, 4911, 5000, 5001, 5432, 5601, 5672, 5900, 5901, 5984,
+  5985, 5986, 6379, 6443, 8000, 8080, 8086, 8291, 8443, 8883, 8888, 9042, 9100, 9200, 9600, 10000, 10250, 10443, 11211,
+  15672, 18245, 20000, 27017, 44818)
+$BannerPorts = @{ 21 = 'ftp'; 22 = 'ssh'; 110 = 'pop3'; 143 = 'imap' }
+
+function Test-PublicIp([string]$ip) {
+  $a = $null
+  if (-not [System.Net.IPAddress]::TryParse($ip, [ref]$a) -or $a.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) { return $false }
+  if ($AllowPrivate) { return $true }
+  $b = $a.GetAddressBytes()
+  return -not ($b[0] -eq 0 -or $b[0] -eq 10 -or $b[0] -eq 127 -or $b[0] -ge 224 -or ($b[0] -eq 100 -and $b[1] -ge 64 -and $b[1] -le 127) -or
+    ($b[0] -eq 169 -and $b[1] -eq 254) -or ($b[0] -eq 172 -and $b[1] -ge 16 -and $b[1] -le 31) -or ($b[0] -eq 192 -and $b[1] -eq 168))
 }
 
 # ------------------------------------------------------------------ Ablauf
@@ -346,6 +705,69 @@ foreach ($h in $list) {
   Write-Host ("[{0}/{1}] {2}: TLS {3}, HTTP {4}" -f $i, $list.Count, $h, $(if ($t) { 'ja' } else { 'nein' }), $(if ($w) { 'ja' } else { 'nein' }))
 }
 
+$smtp = [ordered]@{}
+$mxList = @($Mx -split '[,; ]+' | ForEach-Object { $_.Trim().ToLowerInvariant().TrimEnd('.') } | Where-Object { $_ -match $HostRe } | Select-Object -First 5)
+if ($mxList.Count) {
+  Write-Host ""
+  Write-Host ("Mailserver pruefen (STARTTLS auf Port 25): {0}" -f ($mxList -join ', '))
+  foreach ($m in $mxList) {
+    $r = $null
+    try { $r = Invoke-SmtpProbe $m } catch { $r = $null }
+    if ($r) { $smtp[$m] = $r }
+    $txt = if ($r -and $r.starttls) { 'STARTTLS ' + $(if ($r.version) { $r.version } else { 'ja' }) } elseif ($r) { 'kein STARTTLS' } else { 'nicht erreichbar (Port 25 ausgehend evtl. gesperrt)' }
+    Write-Host ("  {0}: {1}" -f $m, $txt)
+  }
+}
+$axfr = $null; $active = $null
+if ($Deep) {
+  Write-Host ""
+  Write-Host "Tiefenpruefung: offen liegende Dateien, Verwaltungsseiten, TRACE" -ForegroundColor Yellow
+  foreach ($h in @($web.Keys | Select-Object -First 15)) {
+    try {
+      $r = Invoke-ExposedProbe $h
+      $web[$h].exposed = $r.exposed; $web[$h].trace = $r.trace
+      Write-Host ("  {0}: {1} Fundstellen{2}" -f $h, @($r.exposed).Count, $(if ($r.trace) { ', TRACE aktiv' } else { '' }))
+    } catch { }
+  }
+  $nsList = @($Ns -split '[,; ]+' | ForEach-Object { $_.Trim().ToLowerInvariant().TrimEnd('.') } | Where-Object { $_ -match $HostRe } | Select-Object -First 6)
+  if ($nsList.Count) {
+    Write-Host ("Zonentransfer (AXFR) pruefen: {0}" -f ($nsList -join ', '))
+    $axfr = [ordered]@{}
+    foreach ($n in $nsList) {
+      if (-not (Test-PublicHost $n)) { continue }
+      $c = [EcNet12]::Axfr($n, $Domain, 53, 8000)
+      $axfr[$n] = [ordered]@{ allowed = ($c -gt 0); records = [math]::Max(0, $c) }
+      Write-Host ("  {0}: {1}" -f $n, $(if ($c -gt 0) { "ERLAUBT, $c Eintraege" } else { 'verweigert' }))
+    }
+  }
+  $ipList = @($ScanIps -split '[,; ]+' | ForEach-Object { $_.Trim() } | Where-Object { $_ -and (Test-PublicIp $_) } | Select-Object -Unique | Select-Object -First 32)
+  if ($ipList.Count) {
+    Write-Host ("Ports pruefen: {0} Adressen, {1} Ports je Adresse" -f $ipList.Count, $ScanPorts.Count)
+    $open = [EcNet12]::Scan([string[]]$ipList, [int[]]$ScanPorts, [int[]]@($BannerPorts.Keys), 2000)
+    $hostsOpen = [ordered]@{}
+    foreach ($line in ($open | Sort-Object)) {
+      $parts = $line.Split('|', 3)
+      $port = [int]$parts[1]
+      $product = $null
+      $banner = ($parts[2] -split "`n")[0] -replace '[^\x20-\x7e]', ''
+      if ($banner) {
+        $mm = [regex]::Match($banner, '^SSH-[\d.]+-(\S+)')
+        $product = if ($mm.Success) { $mm.Groups[1].Value } else { $banner -replace '^\d{3}[- ]', '' }
+        if ($product.Length -gt 60) { $product = $product.Substring(0, 60) }
+        if (-not $product) { $product = $null }
+      }
+      if (-not $hostsOpen.Contains($parts[0])) { $hostsOpen[$parts[0]] = New-Object System.Collections.Generic.List[object] }
+      $hostsOpen[$parts[0]].Add([ordered]@{ port = $port; transport = 'tcp'; service = $BannerPorts[$port]; product = $product; version = $null; source = 'connect' })
+    }
+    $hostsOut = [ordered]@{}
+    foreach ($k in $hostsOpen.Keys) {
+      $hostsOut[$k] = @($hostsOpen[$k] | Sort-Object { $_.port })
+      Write-Host ("  {0}: offen {1}" -f $k, (($hostsOut[$k] | ForEach-Object { $_.port }) -join ', '))
+    }
+    $active = [ordered]@{ scope = $ipList; top_ports = "feste Liste ($($ScanPorts.Count) Ports)"; hosts = $hostsOut }
+  }
+}
+
 $InterceptRe = '^FGT?[0-9A-Z]{8,}$|fortinet|fortigate|zscaler|netskope|palo ?alto|sophos|check ?point|forcepoint|websense|blue ?coat|mcafee web gateway|skyhigh|barracuda|watchguard|sonicwall|cato networks|iboss|cisco umbrella|kaspersky|eset ssl|avast|bitdefender|untangle|smoothwall|lightspeed|securly|menlo security'
 $hits = @($tls.Values | Where-Object { $_.cert.issuer -and $_.cert.issuer -match $InterceptRe })
 $proxied = @($hits | ForEach-Object { $_.cert.issuer } | Select-Object -Unique)
@@ -368,8 +790,10 @@ $data = [ordered]@{
   collector = 'exposure-check'; version = $Version; domain = $Domain
   generated = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss+00:00')
   platform = "powershell $($PSVersionTable.PSVersion) / $(if ($IsMacOS) { 'macos' } elseif ($IsLinux) { 'linux' } else { 'windows' })"; trust_store = $true
-  hosts = $list; skipped = $skipped; mta_sts_mode = $stsMode; tls = $tls; web = $web
+  deep = [bool]$Deep; hosts = $list; skipped = $skipped; mta_sts_mode = $stsMode; tls = $tls; web = $web; smtp = $smtp
 }
+if ($null -ne $axfr) { $data.axfr = $axfr }
+if ($null -ne $active) { $data.active = $active }
 if (-not $Out) { $Out = Join-Path (Get-Location) "exposure-$Domain-lokal.json" }
 $json = $data | ConvertTo-Json -Depth 10
 [IO.File]::WriteAllText($Out, $json, (New-Object System.Text.UTF8Encoding($false)))

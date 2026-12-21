@@ -100,6 +100,11 @@ class DNS:
     def caa(self, name: str) -> List[str]:
         return [f'{rr.flags} {rr.tag.decode()} "{rr.value.decode()}"' for rr in self.records(name, "CAA")]
 
+    def has_ptr(self, ip: str) -> Optional[bool]:
+        name = ".".join(reversed(ip.split("."))) + ".in-addr.arpa"
+        found = bool(self.records(name, "PTR"))
+        return None if self.is_err(name, "PTR") else found
+
     def has_ds(self, name: str) -> Optional[bool]:
         found = bool(self.records(name, "DS"))
         return None if self.is_err(name, "DS") else found

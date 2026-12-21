@@ -5,6 +5,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
+from .intel import is_public_ip
 from .extras import dkim_key_bits, registrable
 
 
@@ -147,6 +148,15 @@ def collect_mail(domain: str, dns, rules: dict) -> dict:
         if caa:
             break
     out["caa"] = caa
+    # Reverse-DNS der Mailserver und Verteilung der Nameserver auf Netze
+    mx_ptr = []
+    for h in [h for h in out["mx"] if h and h != "."][:5]:
+        ips = [ip for ip in dns.a_with_cname(h)[0] if is_public_ip(ip)]
+        if ips:
+            has_ptr = getattr(dns, "has_ptr", None)
+            mx_ptr.append({"host": h, "ip": ips[0], "ptr": has_ptr(ips[0]) if has_ptr else None})
+    out["mx_ptr"] = mx_ptr
+    out["ns_ips"] = {n: [ip for ip in dns.a_with_cname(n)[0] if is_public_ip(ip)][:4] for n in out["ns"][:8]}
     ds = getattr(dns, "has_ds")(reg["name"])
     out["dnssec"] = ds
     out["errors"] = errors

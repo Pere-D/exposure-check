@@ -155,6 +155,21 @@ def eval_mail(mail: Optional[dict], domain: str, c: Collector) -> None:
         c.add("ns_single", domain, mail["ns"][0])
     if mail.get("wildcard"):
         c.add("wildcard_dns", domain, f"*.{domain} löst auf")
+    for m in mail.get("mx_ptr") or []:
+        if m and m.get("ptr") is False:
+            c.add("mx_no_ptr", m["host"], f"Kein PTR-Eintrag für {m.get('ip')}")
+    ns_ips = mail.get("ns_ips") or {}
+    nets, with_ip = [], 0
+    for n in sorted(ns_ips):
+        lst = ns_ips[n] or []
+        if lst:
+            with_ip += 1
+        for ip in lst:
+            net = ".".join(str(ip).split(".")[:3])
+            if net not in nets:
+                nets.append(net)
+    if with_ip >= 2 and len(nets) == 1:
+        c.add("ns_same_network", domain, f"Alle {with_ip} Nameserver in {nets[0]}.0/24")
 
 
 def eval_dns_extras(result: dict, c: Collector) -> None:
@@ -168,6 +183,27 @@ def eval_dns_extras(result: dict, c: Collector) -> None:
         if la.get("ips"):
             ev += f"; IP: {la['ips'][0]}"
         c.add("lookalike_domains", la["domain"], ev)
+    domain = result["meta"]["domain"]
+    sens = re.compile(c.rules["sensitive_hosts"], re.I) if c.rules.get("sensitive_hosts") else None
+    for h in sorted(result.get("hosts") or [], key=lambda x: x["name"]):
+        if not sens or not h["name"].endswith("." + domain):
+            continue
+        if sens.search(h["name"][:-len(domain) - 1]):
+            c.add("sensitive_hosts", h["name"], ", ".join((h.get("ips") or [])[:3]))
+    axfr = result.get("axfr") or {}
+    for ns in sorted(axfr):
+        if axfr[ns] and axfr[ns].get("allowed"):
+            c.add("zone_transfer", ns, f"Zonentransfer erlaubt, {axfr[ns].get('records') or 0} Einträge geliefert")
+    smtp = result.get("smtp") or {}
+    for mx in sorted(smtp):
+        s = smtp[mx] or {}
+        if not s.get("starttls"):
+            c.add("smtp_no_starttls", mx, "Antwort auf EHLO ohne STARTTLS")
+            continue
+        if s.get("version") in ("SSLv3", "TLSv1", "TLSv1.1"):
+            c.add("smtp_tls_old", mx, f"Ausgehandelt: {s['version']}")
+        if s.get("verified") is False:
+            c.add("smtp_cert_invalid", mx, str(s.get("verify_error") or "Zertifikat nicht gültig")[:200])
 
 
 # ---------------------------------------------------------------- Netzwerk & Schwachstellen
@@ -250,8 +286,8 @@ def eval_ips(result: dict, c: Collector) -> None:
             label = " ".join(x for x in (s.get("product"), s.get("version")) if x)
             if label:
                 products[int(s["port"])] = label
-            if s.get("source") == "nmap":
-                sources[int(s["port"])] = "nmap"
+            if s.get("source") in ("nmap", "connect"):
+                sources[int(s["port"])] = s["source"]
         ports = set(int(p) for p in rec.get("ports") or []) | set(int(s["port"]) for s in active.get(ip) or [])
         relevant = []
         for port in sorted(ports):
@@ -287,12 +323,17 @@ def eval_ips(result: dict, c: Collector) -> None:
                 ev += f"; Dienst: {products[port]}"
             ev += host_txt
             if port in sources:
-                ev += " [nmap]"
+                ev += " [nmap]" if sources[port] == "nmap" else " [aktiv bestätigt]"
             c.add(f"port_{port}", ip, ev)
         for tag in rec.get("tags") or []:
             fid = rules["tags"].get(tag)
             if fid:
                 c.add(fid, ip, f"Shodan-Tag: {tag}{host_txt}")
+        # Software ohne Herstellersupport, erkannt an der Kennung (CPE), die Shodan liefert
+        hit = next(((cpe, e[1]) for cpe in rec.get("cpes") or [] for e in rules.get("eol_cpes") or []
+                    if re.search(e[0], cpe, re.I)), None)
+        if hit:
+            c.add("eol_product", ip, f"Erkannte Software: {hit[0]} ({hit[1]}){host_txt}")
         if rec.get("blocklisted"):
             c.add("ip_blocklisted", ip, f"Geführt in der Liste ipsum (mindestens 3 Blocklisten){host_txt}")
         buckets: Dict[str, List[str]] = {}
@@ -388,12 +429,60 @@ def cookie_issues(cookie: str, ignore: frozenset = frozenset()) -> Optional[str]
     return f"{name} (fehlt: {', '.join(missing)})" if missing else None
 
 
+CORS_PROBE = "https://exposure-check.invalid"
+
+
+def csp_weak(csp: str) -> List[str]:
+    """Schwächen einer CSP: Ausnahmen in script-src (ersatzweise default-src), die den Schutz vor XSS aushebeln."""
+    dirs: Dict[str, List[str]] = {}
+    for part in str(csp or "").split(";"):
+        toks = [t for t in re.split(r"\s+", part.strip().lower()) if t]
+        if toks and toks[0] not in dirs:
+            dirs[toks[0]] = toks[1:]
+    src = dirs["script-src"] if "script-src" in dirs else dirs.get("default-src")
+    weak: List[str] = []
+    if not src:
+        return weak
+    strict = any(t.startswith("'nonce-") or t.startswith("'sha") or t == "'strict-dynamic'" for t in src)
+    if "'unsafe-inline'" in src and not strict:
+        weak.append("unsafe-inline")
+    if "'unsafe-eval'" in src:
+        weak.append("unsafe-eval")
+    if any(t in ("*", "http:", "https:", "data:") for t in src):
+        weak.append("Wildcard-Quelle")
+    return weak
+
+
+def ver_parts(v) -> List[int]:
+    out = []
+    for x in str(v).split(".")[:4]:
+        m = re.match(r"\d+", x, re.A)
+        out.append(int(m.group(0)) if m else 0)
+    return out + [0] * (4 - len(out))
+
+
+def in_ranges(v, ranges) -> bool:
+    return any(ver_parts(r[0]) <= ver_parts(v) < ver_parts(r[1]) for r in ranges or [])
+
+
 def eval_web(result: dict, c: Collector, domain: str) -> None:
     web = result.get("web") or {}
+    rules = c.rules
     ignore = frozenset(c.rules.get("cookie_attributes", []))
     for host in sorted(web):
         w = web[host]
         http = w.get("http")
+        # Offen liegende Dateien und Seiten (nur aus der aktiven Tiefenprüfung)
+        by_kind: Dict[str, List[str]] = {}
+        for x in w.get("exposed") or []:
+            if x and x.get("kind") and x.get("path"):
+                by_kind.setdefault(x["kind"], []).append(str(x["path"]))
+        for kind in sorted(by_kind):
+            fid = (rules.get("exposed_kinds") or {}).get(kind)
+            if fid:
+                c.add(fid, host, ", ".join(by_kind[kind][:4]))
+        if w.get("trace"):
+            c.add("http_trace", host, "TRACE wird mit Status 200 beantwortet")
         if not w.get("https"):
             if http and not http.get("redirects_https"):
                 c.add("http_no_https", host, f"HTTP-Status {http.get('status')}, kein HTTPS")
@@ -427,6 +516,30 @@ def eval_web(result: dict, c: Collector, domain: str) -> None:
         bad = [x for x in (cookie_issues(ck, ignore) for ck in w.get("cookies") or []) if x]
         if bad:
             c.add("cookie_insecure", host, "; ".join(sorted(set(bad))[:6]))
+        weak = csp_weak(csp)
+        if weak:
+            c.add("csp_weak", host, ", ".join(weak))
+        cors = w.get("cors") or {}
+        if cors.get("credentials") and cors.get("origin") == CORS_PROBE:
+            c.add("cors_reflect", host, "Fremde Herkunft wird in Access-Control-Allow-Origin übernommen, Allow-Credentials: true")
+        page = w.get("page") or {}
+        if page.get("mixed"):
+            c.add("mixed_content", host, "; ".join(page["mixed"][:4]))
+        if page.get("no_sri"):
+            c.add("sri_missing", host, "Skripte von: " + ", ".join(page["no_sri"][:6]))
+        if page.get("generator") and re.search(r"\d+\.\d+", page["generator"], re.A):
+            c.add("cms_version", host, "generator: " + str(page["generator"])[:80])
+        old = []
+        for lib in page.get("libs") or []:
+            d = (rules.get("js_libs") or {}).get(lib.get("name"))
+            if d and in_ranges(lib.get("version"), d["ranges"]):
+                old.append(f"{d['label']} {lib['version']} ({d['note']})")
+        if old:
+            c.add("js_lib_outdated", host, "; ".join(old[:4]))
+        if w.get("robots"):
+            c.add("robots_sensitive", host, ", ".join(w["robots"][:6]))
+        if w.get("security_txt_expired"):
+            c.add("securitytxt_expired", host, "Expires liegt in der Vergangenheit")
     checked = [web[h] for h in (domain, "www." + domain) if h in web and "security_txt" in web[h]]
     if checked and not any(w["security_txt"] for w in checked):
         c.add("securitytxt_missing", domain, f"https://{domain}/.well-known/security.txt nicht gefunden")

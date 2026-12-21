@@ -322,3 +322,55 @@ def test_priority_gain_and_ransomware(rules):
     assert clean["score"]["ransomware"]["index"] == 0 and clean["score"]["ransomware"]["level"] == "keine Anzeichen"
     done = evaluate(_base(ips, hosts=hosts, triage={"port_3389": {"status": "accepted"}}), rules)
     assert by_id(done, "port_3389")["gain"] == 0 and done["score"]["ransomware"]["index"] == 30
+
+
+def test_deep_checks(rules):
+    """Neue Prüfungen ab 1.8: Web-Härtung, offen liegende Dateien, Mail-Transport, DNS und Software ohne Support."""
+    raw = {"meta": {"domain": "example.ch", "checks": {"dns_mail": True, "intel": True, "tls": True, "web": True, "active": True}},
+           "hosts": [{"name": "example.ch", "ips": ["203.0.113.10"]}, {"name": "jenkins-01.dev.example.ch", "ips": ["203.0.113.10"]},
+                     {"name": "shop.example.ch", "ips": ["203.0.113.10"]}, {"name": "detest.example.ch", "ips": ["203.0.113.10"]}],
+           "ips": {"203.0.113.10": {"ports": [22, 443], "vulns": [], "tags": [], "source": "internetdb", "hostnames": [],
+                                    "cpes": ["cpe:/a:nginx:nginx:1.24.0", "cpe:/a:php:php:7.4.3"]},
+                   "203.0.113.11": {"ports": [443], "vulns": [], "tags": [], "source": "internetdb", "hostnames": [], "cpes": ["cpe:/a:php:php:8.3.2"]}},
+           "cves": {}, "tls": {},
+           "active": {"hosts": {"203.0.113.10": [{"port": 22, "service": "ssh", "product": "OpenSSH_7.4", "source": "connect"}]}},
+           "mail": {"mx": ["mx1.example.ch"], "ns": ["ns1.example.ch", "ns2.example.ch"], "spf": {"records": ["v=spf1 -all"], "all": "-all"},
+                    "dmarc": {"records": ["v=DMARC1; p=reject; rua=mailto:a@example.ch"], "tags": {"p": "reject", "rua": "mailto:a@example.ch"}},
+                    "dkim": {"found": ["s1"], "checked": ["s1"], "keys": []}, "mta_sts": {"txt": "v=STSv1; id=1", "mode": "enforce"}, "tlsrpt": "v=TLSRPTv1",
+                    "caa": ["0 issue \"letsencrypt.org\""], "dnssec": True, "errors": [],
+                    "mx_ptr": [{"host": "mx1.example.ch", "ip": "203.0.113.25", "ptr": False}],
+                    "ns_ips": {"ns1.example.ch": ["203.0.113.53"], "ns2.example.ch": ["203.0.113.54"]}},
+           "axfr": {"ns1.example.ch": {"allowed": True, "records": 214}, "ns2.example.ch": {"allowed": False}},
+           "smtp": {"mx1.example.ch": {"starttls": True, "version": "TLSv1", "verified": False, "verify_error": "certificate has expired"},
+                    "mx9.example.ch": {"starttls": False}},
+           "web": {"example.ch": {
+               "host": "example.ch", "https": True, "status": 200, "final_url": "https://example.ch/", "same_site": True,
+               "headers": {"strict-transport-security": "max-age=31536000", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
+                           "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline' *; frame-ancestors 'none'"},
+               "cookies": [], "http": {"status": 301, "location": "https://example.ch/", "redirects_https": True}, "security_txt": True,
+               "security_txt_expired": True, "trace": True, "robots": ["/admin/"], "cors": {"origin": "https://exposure-check.invalid", "credentials": True},
+               "page": {"generator": "TYPO3 CMS 11.5", "mixed": ["script http://cdn.example.net/a.js"], "no_sri": ["cdn.example.net"],
+                        "libs": [{"name": "jquery", "version": "1.12.4"}, {"name": "bootstrap", "version": "5.3.0"}]},
+               "exposed": [{"kind": "env", "path": "/.env"}, {"kind": "repo", "path": "/.git/HEAD"}, {"kind": "listing", "path": "/files/"}]}}}
+    res = evaluate(raw, rules)
+    by = {f["id"]: f for f in res["findings"]}
+    for fid in ("sensitive_hosts", "mx_no_ptr", "ns_same_network", "zone_transfer", "smtp_no_starttls", "smtp_tls_old", "smtp_cert_invalid",
+                "csp_weak", "cors_reflect", "mixed_content", "sri_missing", "cms_version", "js_lib_outdated", "robots_sensitive",
+                "securitytxt_expired", "http_trace", "exposed_env", "exposed_repo", "dir_listing", "eol_product"):
+        assert fid in by, fid
+    assert [a["asset"] for a in by["sensitive_hosts"]["assets"]] == ["jenkins-01.dev.example.ch"]        # shop und detest sind keine Treffer
+    assert "unsafe-inline" in by["csp_weak"]["assets"][0]["evidence"] and "Wildcard" in by["csp_weak"]["assets"][0]["evidence"]
+    assert "jQuery 1.12.4" in by["js_lib_outdated"]["assets"][0]["evidence"] and "Bootstrap" not in by["js_lib_outdated"]["assets"][0]["evidence"]
+    assert [a["asset"] for a in by["eol_product"]["assets"]] == ["203.0.113.10"] and "PHP bis 8.1" in by["eol_product"]["assets"][0]["evidence"]
+    assert by["eol_product"]["confirmed"] is False
+    assert "[aktiv bestätigt]" in by["port_22"]["assets"][0]["evidence"] and "OpenSSH_7.4" in by["port_22"]["assets"][0]["evidence"]
+    assert [a["asset"] for a in by["smtp_no_starttls"]["assets"]] == ["mx9.example.ch"]
+    assert by["exposed_env"]["severity"] == "critical" and res["score"]["overall"] <= 64 and by["exposed_env"]["sla_days"] == 2
+    assert any("Zugangsdaten" in s["label"] for s in res["score"]["ransomware"]["signals"])
+    # Ohne die Befunde aus der Tiefenprüfung bleibt nichts davon stehen
+    for k in ("axfr", "smtp"):
+        raw.pop(k)
+    raw["web"]["example.ch"].pop("exposed"); raw["web"]["example.ch"].pop("trace")
+    raw.pop("findings"); raw.pop("score")
+    ids = {f["id"] for f in evaluate(raw, rules)["findings"]}
+    assert not ids & {"zone_transfer", "smtp_no_starttls", "exposed_env", "exposed_repo", "dir_listing", "http_trace"}

@@ -118,6 +118,14 @@
     if (mail.dnssec === false) c.add("dnssec_missing", domain, "Kein DS-Record in der übergeordneten Zone");
     if (!err("ns") && (mail.ns || []).length === 1) c.add("ns_single", domain, mail.ns[0]);
     if (mail.wildcard) c.add("wildcard_dns", domain, "*." + domain + " löst auf");
+    (mail.mx_ptr || []).forEach(function (m) { if (m && m.ptr === false) c.add("mx_no_ptr", m.host, "Kein PTR-Eintrag für " + m.ip); });
+    var nsIps = mail.ns_ips || {}, nets = {}, withIp = 0;
+    sortedKeys(nsIps).forEach(function (n) {
+      var list = nsIps[n] || [];
+      if (list.length) withIp++;
+      list.forEach(function (ip) { nets[String(ip).split(".").slice(0, 3).join(".")] = true; });
+    });
+    if (withIp >= 2 && Object.keys(nets).length === 1) c.add("ns_same_network", domain, "Alle " + withIp + " Nameserver in " + Object.keys(nets)[0] + ".0/24");
   }
 
   function evalDnsExtras(result, c) {
@@ -130,6 +138,22 @@
       if (la.same_ns) ev += ", identische Nameserver (evtl. eigene Domain)";
       if ((la.ips || []).length) ev += "; IP: " + la.ips[0];
       c.add("lookalike_domains", la.domain, ev);
+    });
+    var domain = result.meta.domain, sens = c.rules.sensitive_hosts ? new RegExp(c.rules.sensitive_hosts, "i") : null;
+    (result.hosts || []).map(function (h) { return h; }).sort(function (a, b) { return cmp(a.name, b.name); }).forEach(function (h) {
+      if (!sens || h.name.slice(-domain.length - 1) !== "." + domain) return;
+      if (sens.test(h.name.slice(0, -domain.length - 1))) c.add("sensitive_hosts", h.name, (h.ips || []).slice(0, 3).join(", "));
+    });
+    var axfr = result.axfr || {};
+    sortedKeys(axfr).forEach(function (ns) {
+      if (axfr[ns] && axfr[ns].allowed) c.add("zone_transfer", ns, "Zonentransfer erlaubt, " + (axfr[ns].records || 0) + " Einträge geliefert");
+    });
+    var smtp = result.smtp || {};
+    sortedKeys(smtp).forEach(function (mx) {
+      var s = smtp[mx] || {};
+      if (!s.starttls) { c.add("smtp_no_starttls", mx, "Antwort auf EHLO ohne STARTTLS"); return; }
+      if (s.version === "SSLv3" || s.version === "TLSv1" || s.version === "TLSv1.1") c.add("smtp_tls_old", mx, "Ausgehandelt: " + s.version);
+      if (s.verified === false) c.add("smtp_cert_invalid", mx, String(s.verify_error || "Zertifikat nicht gültig").slice(0, 200));
     });
   }
 
@@ -203,7 +227,7 @@
         if (s.port === null || s.port === undefined) return;
         var label = [s.product, s.version].filter(function (x) { return x; }).join(" ");
         if (label) products[parseInt(s.port, 10)] = label;
-        if (s.source === "nmap") sources[parseInt(s.port, 10)] = "nmap";
+        if (s.source === "nmap" || s.source === "connect") sources[parseInt(s.port, 10)] = s.source;
       });
       var portSet = {};
       (rec.ports || []).forEach(function (p) { portSet[parseInt(p, 10)] = true; });
@@ -231,12 +255,20 @@
         var ev = "Port " + port + "/tcp";
         if (products[port]) ev += "; Dienst: " + products[port];
         ev += hostTxt;
-        if (sources[port]) ev += " [nmap]";
+        if (sources[port]) ev += sources[port] === "nmap" ? " [nmap]" : " [aktiv bestätigt]";
         c.add("port_" + port, ip, ev);
       });
       (rec.tags || []).forEach(function (tag) {
         var fid = rules.tags[tag];
         if (fid) c.add(fid, ip, "Shodan-Tag: " + tag + hostTxt);
+      });
+      // Software ohne Herstellersupport, erkannt an der Kennung (CPE), die Shodan liefert
+      (rec.cpes || []).some(function (cpe) {
+        return (rules.eol_cpes || []).some(function (e) {
+          if (!new RegExp(e[0], "i").test(cpe)) return false;
+          c.add("eol_product", ip, "Erkannte Software: " + cpe + " (" + e[1] + ")" + hostTxt);
+          return true;
+        });
       });
       if (rec.blocklisted) c.add("ip_blocklisted", ip, "Geführt in der Liste ipsum (mindestens 3 Blocklisten)" + hostTxt);
       var buckets = {}, bucketOrder = [];
@@ -319,10 +351,44 @@
       .filter(function (x) { return !attrs[x[0]]; }).map(function (x) { return x[1]; });
     return missing.length ? name + " (fehlt: " + missing.join(", ") + ")" : null;
   }
+  var CORS_PROBE = "https://exposure-check.invalid";
+  // Schwächen einer CSP: Ausnahmen in script-src (ersatzweise default-src), die den Schutz vor XSS aushebeln
+  function cspWeak(csp) {
+    var dirs = {};
+    String(csp || "").split(";").forEach(function (part) {
+      var toks = part.trim().toLowerCase().split(/\s+/).filter(function (t) { return t; });
+      if (toks.length && !(toks[0] in dirs)) dirs[toks[0]] = toks.slice(1);
+    });
+    var src = "script-src" in dirs ? dirs["script-src"] : "default-src" in dirs ? dirs["default-src"] : null, weak = [];
+    if (!src) return weak;
+    var strict = src.some(function (t) { return t.indexOf("'nonce-") === 0 || t.indexOf("'sha") === 0 || t === "'strict-dynamic'"; });
+    if (src.indexOf("'unsafe-inline'") >= 0 && !strict) weak.push("unsafe-inline");
+    if (src.indexOf("'unsafe-eval'") >= 0) weak.push("unsafe-eval");
+    if (src.some(function (t) { return t === "*" || t === "http:" || t === "https:" || t === "data:"; })) weak.push("Wildcard-Quelle");
+    return weak;
+  }
+  function verParts(v) {
+    return String(v).split(".").slice(0, 4).map(function (x) { var m = /^\d+/.exec(x); return m ? parseInt(m[0], 10) : 0; });
+  }
+  function verCmp(a, b) {
+    var x = verParts(a), y = verParts(b);
+    for (var i = 0; i < 4; i++) { var d = (x[i] || 0) - (y[i] || 0); if (d) return d; }
+    return 0;
+  }
+  function inRanges(v, ranges) { return (ranges || []).some(function (r) { return verCmp(v, r[0]) >= 0 && verCmp(v, r[1]) < 0; }); }
+
   function evalWeb(result, c, domain) {
-    var web = result.web || {};
+    var web = result.web || {}, rules = c.rules;
     sortedKeys(web).forEach(function (host) {
       var w = web[host], http = w.http;
+      // Offen liegende Dateien und Seiten (nur aus der aktiven Tiefenprüfung)
+      var byKind = {};
+      (w.exposed || []).forEach(function (x) { if (x && x.kind && x.path) (byKind[x.kind] = byKind[x.kind] || []).push(String(x.path)); });
+      sortedKeys(byKind).forEach(function (kind) {
+        var fid = (rules.exposed_kinds || {})[kind];
+        if (fid) c.add(fid, host, byKind[kind].slice(0, 4).join(", "));
+      });
+      if (w.trace) c.add("http_trace", host, "TRACE wird mit Status 200 beantwortet");
       if (!w.https) {
         if (http && !http.redirects_https) c.add("http_no_https", host, "HTTP-Status " + http.status + ", kein HTTPS");
         return;
@@ -348,6 +414,22 @@
       (w.cookies || []).forEach(function (ck) { var x = cookieIssues(ck, c.rules.cookie_attributes || []); if (x) bad[x] = true; });
       var badList = Object.keys(bad).sort(cmp);
       if (badList.length) c.add("cookie_insecure", host, badList.slice(0, 6).join("; "));
+      var weak = cspWeak(csp);
+      if (weak.length) c.add("csp_weak", host, weak.join(", "));
+      var cors = w.cors || {};
+      if (cors.credentials && cors.origin === CORS_PROBE) c.add("cors_reflect", host, "Fremde Herkunft wird in Access-Control-Allow-Origin übernommen, Allow-Credentials: true");
+      var page = w.page || {};
+      if ((page.mixed || []).length) c.add("mixed_content", host, page.mixed.slice(0, 4).join("; "));
+      if ((page.no_sri || []).length) c.add("sri_missing", host, "Skripte von: " + page.no_sri.slice(0, 6).join(", "));
+      if (page.generator && /\d+\.\d+/.test(page.generator)) c.add("cms_version", host, "generator: " + String(page.generator).slice(0, 80));
+      var old = [];
+      (page.libs || []).forEach(function (lib) {
+        var def = (rules.js_libs || {})[lib.name];
+        if (def && inRanges(lib.version, def.ranges)) old.push(def.label + " " + lib.version + " (" + def.note + ")");
+      });
+      if (old.length) c.add("js_lib_outdated", host, old.slice(0, 4).join("; "));
+      if ((w.robots || []).length) c.add("robots_sensitive", host, w.robots.slice(0, 6).join(", "));
+      if (w.security_txt_expired) c.add("securitytxt_expired", host, "Expires liegt in der Vergangenheit");
     });
     var checked = [domain, "www." + domain].filter(function (h) { return web[h] && ("security_txt" in web[h]); })
       .map(function (h) { return web[h]; });
