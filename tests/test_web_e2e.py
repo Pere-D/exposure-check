@@ -145,17 +145,46 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
             return [before, done, ecStage.state()]; }""")
         assert gate[0] is False and gate[1] is True
         assert gate[2]["pings"] == 2 and gate[2]["countries"] == 2 and gate[2]["zoom"] > 2 and gate[2]["hosts"] == 3
+        # Schritt-Anzeige: DNS erledigt, abgeschaltete Schritte übersprungen, Ports läuft
+        assert gate[2]["steps"][:5] == ["done", "skip", "skip", "skip", "run"] and gate[2]["steps"][5] == "open"
         page.click("[data-bot=fast]")
         assert page.evaluate("ecStage.turbo()") and "doppelt so viele" in page.inner_text("#bot-bubble")
         page.click("[data-bot=fast]")
         page.wait_for_timeout(1600)
         page.locator("#stage").screenshot(path=str(SHOTS / "8-stage-scan.png"))
-        page.evaluate("ecStage.end(false)")
+        # Finale: Note wird enthüllt, ein Klick überspringt es
+        fin = page.evaluate("""async () => {
+            const t0 = performance.now();
+            const p = ecStage.end(true, {grade: 'A', score: 96, text: 'keine kritischen, hohen oder mittleren Findings', domain: 'example.ch'});
+            window.__fin = p.then(() => performance.now() - t0);
+            await new Promise(r => setTimeout(r, 1300));
+            return [ecStage.state().finale, ecStage.state().steps, typeof p.then]; }""")
+        assert fin[0] == {"grade": "A", "good": True} and "run" not in fin[1] and fin[1][4] == "done"
+        page.locator("#stage").screenshot(path=str(SHOTS / "9-stage-finale.png"))
+        page.mouse.click(box["x"] + 12, box["y"] + 60)       # Klick auf die Bühne überspringt den Rest des Finales
+        assert page.evaluate("window.__fin") < 2600
         page.click("[data-bot=down]")                      # absetzen: fällt zurück auf den Stuhl
         page.wait_for_timeout(700)
         done = page.evaluate("ecStage.state()")
         assert done["lifted"] is None and all(b["mode"] == "sit" for b in done["bots"])
         assert not page.evaluate("ecStage.turbo()") and page.is_hidden("#bot-bubble")
+        # Werfen: schnell wegziehen und loslassen. Er fliegt, landet, rappelt sich auf und läuft zurück an den Platz.
+        st2 = page.evaluate("ecStage.state()")
+        thrown = next(b for b in st2["bots"] if b["row"] == 2 and b["team"] == "ports")
+        box = page.locator("#stage-canvas").bounding_box()      # die Seite kann inzwischen gescrollt haben
+        page.mouse.move(box["x"] + thrown["x"], box["y"] + thrown["y"])
+        page.mouse.down()
+        page.mouse.move(box["x"] + thrown["x"] + 160, box["y"] + thrown["y"] - 140, steps=4)
+        page.mouse.up()
+        assert page.evaluate("ecStage.state().bots[%d].mode" % thrown["i"]) == "fly" and page.is_hidden("#bot-bubble")
+        page.wait_for_timeout(350)
+        page.locator("#stage").screenshot(path=str(SHOTS / "10-stage-throw.png"))
+        for _ in range(60):                                      # fliegen, landen, benommen sein, zurücklaufen, hinsetzen
+            if page.evaluate("ecStage.state().bots[%d].mode" % thrown["i"]) == "sit":
+                break
+            page.wait_for_timeout(200)
+        back = page.evaluate("ecStage.state().bots[%d]" % thrown["i"])
+        assert abs(back["x"] - thrown["x"]) < 1 and abs(back["y"] - thrown["y"]) < 1
         page.keyboard.press("Tab")                         # Tastatur: Enter hebt den nächsten hoch, Escape setzt ab
         page.focus("#stage-canvas"); page.keyboard.press("Enter")
         assert page.evaluate("ecStage.state().lifted") == 0 and page.is_visible("#bot-bubble")

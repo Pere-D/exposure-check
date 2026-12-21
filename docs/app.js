@@ -149,6 +149,20 @@
              onEvent: stage ? stage.on : null, gate: stage ? stage.gate : null, turbo: stage ? stage.turbo : null };
   }
 
+  // Note und Kurzbilanz für das Finale der Bühne, auf einer Kopie berechnet (show() bewertet danach das Original)
+  function preview(result, rules, single) {
+    try {
+      var copy = JSON.parse(JSON.stringify(result));
+      applyTriage(copy);
+      var s = ECEngine.evaluate(copy, rules).score, c = s.counts || {}, parts = [];
+      if (c.critical) parts.push(c.critical + " kritisch");
+      if (c.high) parts.push(c.high + " hoch");
+      if (c.medium) parts.push(c.medium + " mittel");
+      return { grade: s.grade, score: s.overall, domain: result.meta.domain, quick: !single,
+               text: parts.length ? parts.join(" · ") : s.grade ? "keine kritischen, hohen oder mittleren Findings" : "zu wenige Daten für eine Note" };
+    } catch (e) { return { quick: true }; }
+  }
+
   async function run(raw) {
     var domains = [], invalid = [];
     String(raw || "").split(/[\s,;]+/).filter(Boolean).forEach(function (d) {
@@ -173,7 +187,7 @@
         try {
           if (stage) stage.begin(domains[i], rules);
           var result = await ECCollect.collect(domains[i], rules, options(domains[i], single), log);
-          if (stage) await stage.end(true);
+          if (stage) await stage.end(true, preview(result, rules, single));
           if (state.order.indexOf(domains[i]) < 0) state.order.push(domains[i]);
           show(result, { record: true });
           last = result;
