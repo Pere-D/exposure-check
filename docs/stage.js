@@ -31,6 +31,10 @@
   var PHASES = { dns: "DNS-Grunddaten abfragen", ct: "Zertifikats-Logs durchsuchen", resolve: "Hostnamen auflösen", mail: "E-Mail-Schutz prüfen",
                  ports: "Ports und Schwachstellen nachschlagen", asn: "Netze und Standorte zuordnen", cve: "Schwachstellen einordnen", lookalikes: "Ähnliche Domains suchen" };
   var STEPS = [["dns", "DNS"], ["ct", "Zertifikate"], ["resolve", "Hosts"], ["mail", "Mail"], ["ports", "Ports"], ["asn", "Netze"], ["cve", "Lücken"], ["lookalikes", "Doppelgänger"]];
+  // Was auf dem Bildschirm steht, solange eine Abfrage noch keine Antwort hat
+  var WAIT = { dns: ["dig MX {d}", "dig NS {d}"], ct: ["GET crt.sh ?q=%.{d}", "GET certspotter {d}"], resolve: ["resolve *.{d}"],
+               mail: ["dig TXT _dmarc.{d}", "dig TXT {d}"], ports: ["GET internetdb"], asn: ["whois origin.asn"], cve: ["GET cisa kev", "GET first epss"],
+               lookalikes: ["dig typo-{d}"] };
   var CHILL = ["video", "search", "repo", "series", "chat", "cards"];
   var QUERIES = ["wie lange schläft eine katze", "beste pizza in der nähe", "ist heute schon freitag", "wie zentriere ich ein div", "rezept tiramisu ohne ei",
                  "warum ist der himmel blau", "kaffee wie viel ist zu viel", "lustige ziegen video"];
@@ -286,7 +290,11 @@
         var feed = lines(team), rowsN = 4, off = Math.min((b.slot % 3) * 2, Math.max(0, feed.length - rowsN)), end = Math.max(0, feed.length - off), from = Math.max(0, end - rowsN);
         text(fit(team.id + "@ec $ " + (team.cmd[st.phase] || "scan"), w - 4, 5), x + 2, y + 2, 5, team.color, 600);
         var shown = feed.slice(from, end);
-        if (!shown.length) text("warte" + ".".repeat(1 + Math.floor(t * 3) % 3), x + 2, y + 9, 5, C.muted);
+        if (!shown.length) {
+          var spin = "|/-\\"[Math.floor(t * 8) % 4];
+          (WAIT[st.phase] || ["warte"]).forEach(function (ln, n) { text(fit(ln.replace("{d}", st.domain), w - 10, 5), x + 2, y + 9 + n * 6.3, 5, "#9fb3d6"); });
+          text(spin + " warte", x + 2, y + 9 + (WAIT[st.phase] || [0]).length * 6.3, 5, C.muted);
+        }
         shown.forEach(function (ln, n) {
           var newest = n === shown.length - 1 && off === 0;
           text(fit(ln, w - 4, 5), x + 2, y + 9 + n * 6.3, 5, newest ? "#ffffff" : "#9fb3d6");

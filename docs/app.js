@@ -239,6 +239,7 @@
     btn.disabled = true;
     document.body.classList.remove("has-report");            // Bühne wieder zeigen
     logEl.textContent = ""; bar.style.width = "3%"; progress.classList.add("show");
+    if (stage && progress.scrollIntoView) progress.scrollIntoView({ behavior: "smooth", block: "start" });     // Fortschritt und Büro ins Bild
     reportEl.classList.add("hidden"); step2.classList.add("hidden"); actions.classList.add("hidden");
     var single = domains.length === 1, t0 = Date.now(), last = null, failed = 0;
     try {
