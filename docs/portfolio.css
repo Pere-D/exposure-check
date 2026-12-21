@@ -1,0 +1,27 @@
+/* Firmen vergleichen (portfolio.js). Eigene Datei, damit gespeicherte Reports sie nicht mitnehmen. */
+#portfolio .lead { margin-bottom: 14px; }
+#portfolio .tbl-wrap { overflow-x: auto; }
+#portfolio .actions { margin-top: 12px; margin-bottom: 20px; }
+.pf-list th, .pf-list td { padding: 8px 9px; vertical-align: middle; }
+.pf-list td { white-space: nowrap; }
+.pf-list tr.current td { background: rgba(62, 230, 210, .06); }
+.pf-list td.pf-name { white-space: normal; overflow-wrap: anywhere; min-width: 150px; max-width: 230px; padding-left: 36px; position: relative; }
+.pf-name button { text-align: left; }
+.pf-name input { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); margin: 0; }
+.pf-name input:disabled { opacity: .35; }
+.pf-act .btn { padding: 5px 9px; font-size: 12.5px; }
+.pf-act .btn + .btn { margin-left: 5px; }
+.pf-act [data-armed] { border-color: var(--crit); color: var(--crit); }
+.pf-side { table-layout: fixed; min-width: 560px; }
+.pf-side thead th { overflow-wrap: anywhere; white-space: normal; color: var(--ink); }
+.pf-side th:first-child { width: 200px; }
+.pf-side tbody th { position: sticky; left: 0; z-index: 1; white-space: normal; overflow-wrap: anywhere; font: 600 13px/1.4 var(--sans); letter-spacing: 0; color: var(--ink); }
+.pf-side td { overflow-wrap: anywhere; font-size: 13.5px; }
+.pf-side .bar { height: 7px; margin-top: 5px; }
+.pf-grade { font: 700 26px/1 var(--display); margin-right: 4px; }
+.pf-none { color: var(--ok); opacity: .8; }
+.pf-count { display: inline-block; margin-right: 8px; }
+.pf-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 22px 0 10px; }
+.pf-bar h3 { margin: 0; }
+#portfolio-compare > .btn { margin-top: 10px; }
+@media (max-width: 640px) { .pf-side th:first-child { width: 128px; } }

@@ -116,6 +116,7 @@ Diese Funktionen sind den kommerziellen Rating-Plattformen nachgebildet:
 - **Nachricht an den Hoster:** je Server fertige Fragen aus den Ergebnissen, zum Anpassen und Kopieren. Texte in `rules.json` unter `host_message`.
 - **Priorität nach Asset-Wert:** P1 bis P6 aus Schweregrad und Wert des betroffenen Systems (aus dem Hostnamen abgeleitet), mit Matrix.
 - **Ransomware-Anfälligkeit:** Zahl von 0 bis 1 aus sichtbaren Einfallstoren. Offene Heuristik mit festen Gewichten in `rules.json`, keine Prognose.
+- **Firmen vergleichen (Web):** Alle geprüften Domains stehen in einer Liste, bis zu fünf davon nebeneinander mit Note, Teilnoten, Ports, CVEs und einer Übersicht, wer welches Finding hat. Grundlage ist der Verlauf im Browser.
 - **Scan-Verlauf (Web):** Der Reiter «Verlauf» zeigt je Domain, was seit einem früheren Scan neu, weg oder verändert ist (Note, Findings, Ports, Subdomains, CVEs). Gespeichert wird nur im Browser.
 - **Verwandte Domains:** weitere Domains aus denselben Zertifikaten.
 - **Fragebogen für den Lieferanten:** Rückfragen zu den Beobachtungen und zehn Grundfragen als Markdown.
