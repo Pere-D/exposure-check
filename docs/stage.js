@@ -43,7 +43,7 @@
     var coarse = WORLD ? cells(WORLD) : [], fine = WORLD && WORLD.fine ? cells(WORLD.fine) : coarse, BOT = 1.3;
     var HOME = { lon: 8, lat: 12, z: 1 };
     var st = { w: 0, mh: 0, fh: 82, dpr: 1, t: 0, active: false, paused: false, turbo: false, phase: null, domain: "", hosts: 0, rules: null,
-               cam: { lon: HOME.lon, lat: HOME.lat, z: 1 }, target: { lon: HOME.lon, lat: HOME.lat, z: 1 }, pings: [], byIp: {}, hostOf: {}, cheer: 0, open: null, hover: null };
+               cam: { lon: HOME.lon, lat: HOME.lat, z: 1 }, target: { lon: HOME.lon, lat: HOME.lat, z: 1 }, pings: [], byIp: {}, hostOf: {}, perCc: {}, cheer: 0, open: null, hover: null };
     var bots = BOTS.map(function (b, i) { return { def: b, home: 0.14 + i * 0.24, x: 0, tx: 0, wait: 1 + i, step: i * 1.3, dir: 1 }; });
     var waiters = [], changed = opts.onChange || function () {};
 
@@ -79,7 +79,7 @@
     function drawMap(dt) {
       var close = st.cam.z >= 1.9, land = close ? fine : coarse;
       var k = st.w / 360 * st.cam.z, r = close ? clamp(0.5 + 0.3 * st.cam.z, 1.1, 1.9) : clamp(0.75 + 0.32 * st.cam.z, 1, 1.5);
-      var sweep = still || st.active ? -999 : ((st.t / 7) % 1.25 - 0.12) * st.w;
+      var sweep = still || st.active || st.pings.length || st.cheer > 0 ? -999 : ((st.t / 7) % 1.25 - 0.12) * st.w;
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, st.w, st.mh); ctx.clip();
       for (var i = 0; i < land.length; i++) {
         var x = st.w / 2 + (land[i][0] - st.cam.lon) * k, y = st.mh / 2 + (st.cam.lat - land[i][1]) * k;
@@ -103,7 +103,7 @@
           ctx.quadraticCurveTo((f[0] + q[0]) / 2, Math.min(f[1], q[1]) - 22, q[0], q[1]); ctx.stroke();
         }
       });
-      var labels = 0;
+      var labels = 0, placed = [];
       st.pings.slice().sort(function (a, b) { return SEV.indexOf(a.sev) - SEV.indexOf(b.sev); }).forEach(function (p) {
         var col = C[p.sev] || C.accent, age = st.t - p.born, pulse = still ? 0.5 : (age * 0.6 + p.seed) % 1;
         ctx.strokeStyle = col; ctx.globalAlpha = 0.75 * (1 - pulse); ctx.lineWidth = 1.5;
@@ -112,8 +112,10 @@
       });
       ctx.font = '500 10px "IBM Plex Mono", ui-monospace, monospace'; ctx.textBaseline = "middle";
       st.pings.slice().sort(function (a, b) { return SEV.indexOf(b.sev) - SEV.indexOf(a.sev) || b.born - a.born; }).forEach(function (p) {
-        if (labels >= 5 || st.cam.z < 1.5 || !p.label) return;
-        var tw = ctx.measureText(p.label).width, lx = clamp(p.sx + 9, 4, st.w - tw - 10), ly = clamp(p.sy - 11 - labels % 2 * 13, 10, st.mh - 10);
+        if (labels >= 6 || st.cam.z < 1.3 || !p.label || p.sx < 0 || p.sx > st.w || p.sy < 26 || p.sy > st.mh) return;
+        var tw = ctx.measureText(p.label).width, lx = clamp(p.sx + 9, 4, st.w - tw - 10), ly = clamp(p.sy - 11, 36, st.mh - 10);
+        if (placed.some(function (q) { return Math.abs(q[1] - ly) < 15 && lx < q[0] + q[2] + 6 && q[0] < lx + tw + 6; })) return;
+        placed.push([lx, ly, tw]);
         ctx.fillStyle = "rgba(7,13,24,.86)"; ctx.fillRect(lx - 3, ly - 7, tw + 6, 14);
         ctx.fillStyle = C[p.sev] || C.ink; ctx.fillText(p.label, lx, ly); labels++;
       });
@@ -126,7 +128,7 @@
       // Anzeige oben
       ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace'; ctx.textBaseline = "top";
       ctx.fillStyle = "rgba(7,13,24,.78)"; ctx.fillRect(0, 0, st.w, 26);
-      var left = st.paused ? "Pausiert. Einen Analysten anklicken, um weiterzumachen." : st.active ? "› " + (PHASES[st.phase] || "Prüfung läuft") + (st.turbo ? " (Turbo)" : "") :
+      var left = st.cheer > 0 ? "Fertig. Der Report kommt." : st.paused ? "Pausiert. Einen Analysten anklicken, um weiterzumachen." : st.active ? "› " + (PHASES[st.phase] || "Prüfung läuft") + (st.turbo ? " (Turbo)" : "") :
         st.w < 420 ? "Tipp: Analysten antippen" : "Bereit. Tipp: Klick einen der Analysten an.";
       ctx.fillStyle = st.paused ? C.medium : C.accent; ctx.textAlign = "left"; ctx.fillText(left, 10, 9);
       if (st.active || st.pings.length) {
@@ -267,7 +269,7 @@
       return SEV[Math.max(0, s)];
     }
     function begin(domain, rules) {
-      st.active = true; st.phase = "dns"; st.domain = domain; st.rules = rules || null; st.hosts = 0; st.pings = []; st.byIp = {}; st.hostOf = {}; st.cheer = 0;
+      st.active = true; st.phase = "dns"; st.domain = domain; st.rules = rules || null; st.hosts = 0; st.pings = []; st.byIp = {}; st.hostOf = {}; st.perCc = {}; st.cheer = 0;
       retarget(); changed(state()); if (still) draw();
     }
     function on(type, data) {
@@ -280,7 +282,8 @@
           var cc = data[ip] && data[ip].cc, pos = WORLD.cc[cc];
           if (!pos || st.byIp[ip]) return;
           var name = st.hostOf[ip] || ip, short = name === st.domain ? name : name.slice(-st.domain.length - 1) === "." + st.domain ? name.slice(0, -st.domain.length - 1) : name;
-          var p = { ip: ip, cc: cc, lon: pos[0] + (hash(ip) - 0.5) * 3.4, lat: pos[1] + (hash(ip + "y") - 0.5) * 2.6, sev: "info", born: st.t, seed: hash(ip + "s"), label: short.slice(0, 22) };
+          var n = st.perCc[cc] = (st.perCc[cc] || 0) + 1, rad = 1.25 * Math.sqrt(n - 1), ang = (n - 1) * 2.39996;
+          var p = { ip: ip, cc: cc, lon: pos[0] + Math.cos(ang) * rad * 1.3, lat: pos[1] + Math.sin(ang) * rad, sev: "info", born: st.t, seed: hash(ip + "s"), label: short.slice(0, 22) };
           st.byIp[ip] = p; st.pings.push(p);
         });
         retarget();
