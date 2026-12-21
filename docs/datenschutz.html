@@ -30,7 +30,10 @@
         <tr><td>crt.sh (Sectigo) und Cert Spotter (SSLMate)</td><td>Domain</td><td>USA</td></tr>
         <tr><td>Shodan InternetDB</td><td>IP-Adressen der gefundenen Hosts</td><td>USA</td></tr>
         <tr><td>FIRST (EPSS)</td><td>CVE-Nummern</td><td>USA</td></tr>
-        <tr><td>GitHub (raw.githubusercontent.com)</td><td>CVE-Nummern (CVE-Liste), sonst nur Abruf fester Listen (CISA KEV, ipsum)</td><td>USA</td></tr>
+        <tr><td>GitHub (raw.githubusercontent.com)</td><td>CVE-Nummern (CVE-Liste), sonst nur Abruf fester Listen (CISA KEV, ipsum, HaGeZi). Der Vergleich mit den Listen läuft in deinem Browser</td><td>USA</td></tr>
+        <tr><td>Have I Been Pwned</td><td>Domain</td><td>Australien, ausgeliefert über Cloudflare (USA)</td></tr>
+        <tr><td>Google Cloud Storage</td><td>Naheliegende Speichernamen, abgeleitet aus der Domain</td><td>USA</td></tr>
+        <tr><td>SpamCop, PSBL, DroneBL, blocklist.de, Mailspike, AWS und Azure</td><td>Mail-IP-Adressen und naheliegende Speichernamen, nur als DNS-Abfrage über Google oder Cloudflare. Deine IP-Adresse sehen sie nicht</td><td>verschieden</td></tr>
       </tbody>
     </table></div>
     <p>Diese Dienste liegen ausserhalb der Schweiz und des EWR. Wer das nicht möchte, nutzt die Kommandozeilen-Version mit eigenem Resolver oder verzichtet auf die Prüfung. Die DNS-Abfragen werden ohne Angabe deines Netzes gestellt (EDNS Client Subnet ist abgeschaltet), die Nameserver der geprüften Domain sehen also nur den Resolver. Die geprüfte Domain steht nach dem Start hinter einem <span class="mono">#</span> in der Adresszeile. Dieser Teil wird nicht an GitHub übertragen, kann aber im Browserverlauf landen.</p>

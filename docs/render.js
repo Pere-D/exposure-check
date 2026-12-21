@@ -23,6 +23,7 @@
     cves: "M8 10a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0zM12 11v8M9.2 7 7 4.5M14.8 7 17 4.5M8 12.5H4M20 12.5h-4M8.3 16.5 5 19M15.7 16.5 19 19",
     plan: "m4 6.5 1.5 1.5L8 5M4 16.5 5.5 18 8 15M12 7h8M12 17h8",
     mail: "M3 6h18v12.5H3zM3.5 6.5 12 13.5l8.5-7",
+    sources: "M12 3.5c3.5 4.2 6 7.2 6 10.3a6 6 0 0 1-12 0c0-3.1 2.5-6.1 6-10.3zM12 16.8v.01",
     inventory: "M4 4h16v6.5H4zM4 13.5h16V20H4zM8 7.2v.01M8 16.7v.01",
     history: "M4 4.5v4.5h4.5M4.5 9a8.3 8.3 0 1 1-.7 4.5M12 8v4.5l3 2",
     method: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5.5M12 7.5v.01",
@@ -278,7 +279,7 @@
     return '<details class="card section limits" id="limits"><summary><h2>Grenzen dieser Prüfung</h2></summary><ul>' +
       "<li>Geprüft werden nur Systeme, die über DNS-Namen dieser einen Domain auffindbar sind. Weitere Domains, IP-Bereiche ohne DNS-Eintrag (z. B. Firewalls, VPN- oder OT-Gateways) und IPv6 fehlen, sofern sie nicht manuell ergänzt wurden. «Kein Finding» heisst nicht «kein Risiko».</li>" +
       "<li>Offene Ports und mögliche Schwachstellen stammen aus Shodan-Scans, die Tage bis Wochen alt sein können. Schwachstellen werden nur anhand von Versionsangaben zugeordnet und sind nicht verifiziert.</li>" +
-      "<li>Nicht enthalten: Datenlecks und gestohlene Zugangsdaten, Reputation in sozialen Medien, interne Sicherheit, Organisation und Prozesse.</li>" +
+      "<li>Nicht enthalten: gestohlene Zugangsdaten einzelner Mitarbeitender, Dark Web, Reputation in sozialen Medien, interne Sicherheit, Organisation und Prozesse.</li>" +
       "<li>Die Note ist ein automatisch berechneter Indikator, kein Testat. Vor der Weitergabe an Dritte die Findings prüfen und Fehlalarme markieren.</li></ul></details>";
   }
 
@@ -654,12 +655,55 @@
     return section("vendors", "Hosting & Drittanbieter", body, false);
   }
 
+  // ------------------------------------------------------------ Datenlecks, Blacklists, Cloud-Speicher
+  function renderSources(r, rules) {
+    var rep = r.reputation, cfg = rules.sources || {}, words = cfg.data_classes || {}, total = 0, body = "", groups = [];
+    if (!rep) return { html: "", total: 0, groups: [] };
+    var OFF = "<p class='warn'>Diese Quelle hat nicht oder nur teilweise geantwortet. Das ist keine Entwarnung.</p>";
+    function none(text) { return "<p>" + okBadge() + " " + text + "</p>"; }
+    function link(url, text) { return "<a href='" + url + "' target='_blank' rel='noopener'>" + text + "</a>"; }
+
+    var leaks = rep.breaches || {}, list = leaks.list || [];
+    total += list.length;
+    body = (leaks.ok ? "" : OFF) + (list.length ? table(["Datenleck", "Wann", "Betroffene Konten", "Gestohlene Daten"], list.map(function (b) {
+      return "<tr><td><b>" + esc(b.name) + "</b>" + (b.verified ? "" : " <span class='muted small'>nicht bestätigt</span>") + "</td><td>" + (b.date ? fmtDate(b.date, true) : "unbekannt") + "</td><td>" + esc(Number(b.count).toLocaleString("de-CH")) +
+        "</td><td class='small'>" + esc((b.classes || []).map(function (c) { return words[c] || c; }).join(", ")) + "</td></tr>";
+    }).join("")) : leaks.ok ? none("Kein öffentlich bekanntes Datenleck bei dieser Domain.") : "") +
+      "<p class='small muted'>Quelle: " + link("https://haveibeenpwned.com", "Have I Been Pwned") + ". Hier steht nur, ob der Dienst dieser Domain selbst gehackt wurde. Ob Mitarbeitende mit ihrer Firmenadresse in fremden Lecks stehen, sieht nur der Besitzer der Domain, nach einer Bestätigung unter " +
+      link("https://haveibeenpwned.com/DomainSearch", "haveibeenpwned.com/DomainSearch") + ".</p>";
+    groups.push(["leaks", "Datenlecks (" + list.length + ")", body]);
+
+    var m = rep.mail || {}, ips = m.ips || [], d = rep.domains || {}, own = d.own || [], look = d.lookalikes || [], hits = ips.filter(function (x) { return x.lists.length; }).length;
+    total += hits + own.length + look.length;
+    body = "<h3>Mailserver</h3>" + (!ips.length ? "<p class='muted'>Keine eigenen Adressen für den Mailversand gefunden. Mails laufen vermutlich über einen Anbieter, dessen Adressen hier nicht zählen.</p>" : !m.ok ? OFF :
+      table(["Adresse", "Rolle", "Gelistet bei"], ips.map(function (x) {
+        return "<tr><td class='mono'>" + esc(x.ip) + "</td><td class='small'>" + esc(x.why) + "</td><td>" + (x.lists.length ? "<span class='bad'>" + esc(x.lists.join(", ")) + "</span>" : "<span class='ok'>nirgends</span>") + "</td></tr>";
+      }).join("")) + "<p class='small muted'>Geprüft auf " + esc((m.zones || []).join(", ")) + "." + ((m.dead || []).length ? " Keine brauchbare Antwort von " + esc(m.dead.join(", ")) + "." : "") + "</p>") +
+      "<h3>Domain und Subdomains</h3>" + (!d.ok ? OFF : own.length ? "<p><span class='bad'>Auf einer Liste für Schadsoftware, Phishing oder Betrug:</span> <span class='mono'>" + esc(own.join(", ")) + "</span></p>" : none("Kein Name dieser Domain steht auf der Liste für Schadsoftware und Phishing.")) +
+      (look.length ? "<p><span class='bad'>Ähnliche Domains auf dieser Liste:</span> <span class='mono'>" + esc(look.join(", ")) + "</span></p>" : "") +
+      "<p class='small muted'>Quelle: " + link("https://github.com/hagezi/dns-blocklists", "HaGeZi Threat Intelligence Feeds") + ", täglich aktualisiert.</p>";
+    groups.push(["blacklists", "Blacklists (" + (hits + own.length + look.length) + ")", body]);
+
+    var c = rep.buckets || {}, found = c.found || [], NAMES = { gcs: "Google Cloud Storage", s3: "AWS S3", azure: "Azure Blob Storage" };
+    total += found.filter(function (b) { return (b.access || []).length; }).length;
+    function weight(b) { return (b.access || []).length ? (b.own ? 0 : 1) : 2; }
+    body = (c.ok ? "" : OFF) + (found.length ? table(["Name", "Anbieter", "Gehört zur Domain?", "Öffentlich zugänglich?"], found.slice().sort(function (a, b) { return weight(a) - weight(b); }).map(function (b) {
+      var a = b.access;
+      return "<tr><td class='mono'>" + esc(b.name) + "</td><td>" + esc(NAMES[b.kind] || b.kind) + "</td><td>" + (b.own ? "ja" : "<span class='muted'>Name geraten, unbestätigt</span>") + "</td><td>" + (a === null || a === undefined ? "<span class='muted'>nicht prüfbar</span>" :
+        !a.length ? "<span class='ok'>nein</span>" : "<span class='bad'>" + esc(a.map(function (x) { return x === "write" ? "jeder darf hochladen" : "Dateiliste für alle sichtbar"; }).join(", ")) + "</span>") + "</td></tr>";
+    }).join("")) : c.ok ? none("Kein Cloud-Speicher mit passendem Namen gefunden.") : "") +
+      "<p class='small muted'>Getestet wurden " + esc(c.checked || 0) + " naheliegende Namen bei Google, AWS und Azure. Dateien wurden nicht gelesen, und Speicher mit anderen Namen bleiben unentdeckt. " +
+      (r.meta.mode === "standard" || r.meta.mode === "active" ? "Bei Azure ist nur sichtbar, ob es ein Konto mit diesem Namen gibt." : "Bei AWS und Azure ist nur sichtbar, ob es den Namen gibt. AWS-Speicher in der Region us-east-1 fehlen.") + "</p>";
+    groups.push(["buckets", "Cloud-Speicher (" + found.length + ")", body]);
+    return { html: groups.map(function (g) { return section(g[0], g[1], g[2], true); }).join(""), total: total, groups: groups };
+  }
+
   function renderLookalikes(r) {
-    var la = r.lookalikes;
+    var la = r.lookalikes, listed = ((r.reputation || {}).domains || {}).lookalikes || [];
     if (!la) return "";
     var rows = (la.found || []).map(function (x) {
       return "<tr><td class='mono'>" + fav(x.domain) + esc(x.domain) + "</td><td>" + (x.mx ? "<span class='bad'>ja</span>" : "nein") + "</td><td class='mono small'>" + esc((x.ips || []).join(", ")) +
-        "</td><td>" + (x.same_ns ? "<span class='ok'>identische Nameserver, evtl. eigene Domain</span>" : "manuell prüfen") + "</td></tr>";
+        "</td><td>" + (listed.indexOf(x.domain) >= 0 ? "<span class='bad'>auf Schadsoftware-Liste</span>" : x.same_ns ? "<span class='ok'>identische Nameserver, evtl. eigene Domain</span>" : "manuell prüfen") + "</td></tr>";
     }).join("");
     return section("lookalikes", "Ähnliche Domains (" + (la.found || []).length + " von " + esc(la.checked) + " Varianten registriert)",
       (rows ? table(["Domain", "Mailserver", "IP", "Einschätzung"], rows) : "<p class='muted'>Keine der geprüften Varianten ist registriert.</p>") +
@@ -718,7 +762,7 @@
     var glossary = Object.keys(rules.glossary || {}).map(function (k) { return "<tr><td><b>" + esc(k) + "</b></td><td>" + esc(rules.glossary[k]) + "</td></tr>"; }).join("");
     var body = table(["Quelle", "Status"], src) + (notes ? "<h3>Hinweise</h3><ul>" + notes + "</ul>" : "") +
       "<h3>Methodik</h3><p class='small'>Hosts stammen aus Certificate-Transparency-Logs, gängigen Subdomain-Namen und MX-Records. " +
-      "Offene Ports, Tags und mögliche CVEs stammen aus Shodan (InternetDB oder Host-API). KEV, EPSS und CVSS stammen aus dem CISA-KEV-Katalog, von FIRST und aus der offiziellen CVE-Liste. " +
+      "Offene Ports, Tags und mögliche CVEs stammen aus Shodan (InternetDB oder Host-API). KEV, EPSS und CVSS stammen aus dem CISA-KEV-Katalog, von FIRST und aus der offiziellen CVE-Liste. Datenlecks stammen von Have I Been Pwned (CC BY 4.0), Blacklists aus öffentlichen DNSBL und den HaGeZi Threat Intelligence Feeds. " +
       "IPs von CDNs, geteilte Hosting-IPs und IPs von SaaS-Anbietern werden aufgeführt, aber nicht bewertet. TLS und HTTP werden mit normalen Client-Verbindungen geprüft. " +
       "Score je Kategorie: 100 × e^(−Punkte/100). Punkte je Finding nach Schweregrad (kritisch 40, hoch 20, mittel 8, tief 3), gewichtet mit dem Anteil betroffener Systeme (Faktor 0.5 bis 1.5), damit grosse und kleine Organisationen vergleichbar bleiben. " +
       "Gesamtnote: gewichteter Mittelwert der geprüften Kategorien. Kritische und hohe Findings werden nie abgeschwächt (Faktor mindestens 1). Eine Note gibt es erst ab drei geprüften Kategorien. " +
@@ -789,7 +833,7 @@
 
   function render(result, rules, el, opts) {
     opts = opts || {};
-    var openIds = {}, messages = hostMessages(result, rules), portList = renderPorts(result, rules, messages), cveList = renderCves(result, rules, messages);
+    var openIds = {}, messages = hostMessages(result, rules), portList = renderPorts(result, rules, messages), cveList = renderCves(result, rules, messages), srcList = renderSources(result, rules);
     el.querySelectorAll("details.finding[open] select[data-triage]").forEach(function (s) { openIds[s.getAttribute("data-triage")] = true; });
     el.__ecOpts = opts;
     // Statt einer langen Seite: Note oben, darunter Reiter. Der gewählte Reiter bleibt beim Neuzeichnen derselben Domain stehen.
@@ -802,6 +846,7 @@
       ["cves", "Schwachstellen", cveList.total, cveList.html],
       ["plan", "Massnahmen", act.length, renderPlan(result, rules) + renderMessages(messages)],
       ["mail", "DNS & Mail", null, renderMail(result, rules)],
+      ["sources", "Lecks", srcList.total, srcList.html],
       ["inventory", "Assets", (result.hosts || []).length, renderAssets(result, rules) + renderVendors(result) + renderLookalikes(result) + renderRelated(result) + renderTls(result)],
       ["history", "Verlauf", opts.diff ? opts.diff.total : null, renderHistory(result, rules, opts)],
       ["method", "Methodik", null, renderMethod(result, rules)]
@@ -911,7 +956,7 @@
 
   // Bausteine für das PDF (pdf.js)
   var parts = { cls: cls, gradeNotes: gradeNotes, table: table, badge: badge, actionable: actionable, byPriority: byPriority, refsText: refsText, effortLabel: effortLabel, slaLabel: slaLabel,
-    portServers: portServers, portClass: portClass, cveServers: cveServers, cveWhy: cveWhy, cveNumbers: cveNumbers, backportHint: backportHint, mailTable: mailTable, tlsTables: tlsTables,
+    portServers: portServers, portClass: portClass, cveServers: cveServers, cveWhy: cveWhy, cveNumbers: cveNumbers, backportHint: backportHint, mailTable: mailTable, tlsTables: tlsTables, renderSources: renderSources,
     groupCount: groupCount, DIFF_GROUPS: DIFF_GROUPS, MODE_LABELS: MODE_LABELS, TRIAGE_LABELS: TRIAGE_LABELS };
 
   root.ECRender = { render: render, parts: parts, esc: esc, icon: icon, fav: fav, toCsv: toCsv, toMarkdown: toMarkdown, toQuestionnaire: toQuestionnaire, csvCell: csvCell, fmtDate: fmtDate, GRADE_COLORS: GRADE_COLORS };

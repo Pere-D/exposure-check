@@ -166,6 +166,30 @@
     });
   }
 
+  // ------------------------------------------------------------- Weitere Quellen: Datenlecks, Blacklists, Cloud-Speicher
+  var BUCKET_URI = { gcs: "gs://", s3: "s3://", azure: "azure://" };
+  function evalSources(result, c) {
+    var rep = result.reputation, domain = result.meta.domain;
+    if (!rep) return;
+    var leaks = (rep.breaches || {}).list || [];
+    if (leaks.length) {
+      c.add("breach_known", domain, leaks.slice(0, 6).map(function (b) { return b.name + " (" + (b.date || "Datum unbekannt") + ", " + b.count + " Konten)"; }).join("; ") +
+        (leaks.length > 6 ? " und " + (leaks.length - 6) + " weitere" : ""));
+    }
+    ((rep.mail || {}).ips || []).forEach(function (x) {       // eine einzelne Liste kann sich irren, zwei sind ein Muster
+      if (x.lists.length) c.add(x.lists.length >= 2 ? "mail_ip_blocklisted" : "mail_ip_listed_once", x.ip, "Gelistet bei: " + x.lists.join(", ") + "; " + x.why);
+    });
+    var dom = rep.domains || {};
+    (dom.own || []).forEach(function (d) { c.add("domain_blocklisted", d, "Geführt in der Liste HaGeZi Threat Intelligence Feeds"); });
+    (dom.lookalikes || []).forEach(function (d) { c.add("lookalike_blocklisted", d, "Geführt in der Liste HaGeZi Threat Intelligence Feeds"); });
+    ((rep.buckets || {}).found || []).forEach(function (b) {
+      var a = b.access || [], uri = BUCKET_URI[b.kind] + b.name + "/";
+      if (!a.length) return;
+      var ev = a.map(function (x) { return x === "write" ? "jeder darf Dateien hochladen" : "jeder darf die Dateiliste abrufen"; }).join(", ");
+      c.add(!b.own ? "bucket_guess_open" : a.indexOf("write") >= 0 ? "bucket_public_write" : "bucket_public_list", uri, ev);
+    });
+  }
+
   // ------------------------------------------------------------- Netzwerk & Schwachstellen
   function cveBucket(info) {
     if (!info) return "vuln_high";
@@ -572,6 +596,7 @@
     var c = new Collector(rules);
     evalMail(result.mail, domain, c);
     evalDnsExtras(result, c);
+    evalSources(result, c);
     evalIps(result, c);
     evalTls(result, c);
     evalWeb(result, c, domain);
@@ -670,6 +695,7 @@
     Object.keys(result.ips || {}).forEach(function (ip) { seen[ip] = true; });
     (result.hosts || []).forEach(function (h) { seen[h.name] = true; });
     (result.dangling || []).forEach(function (d) { seen[d.name] = true; });
+    (((result.reputation || {}).mail || {}).ips || []).forEach(function (x) { seen[x.ip] = true; });
     function inScope(asset) {
       if (/^\d+\.\d+\.\d+\.\d+$/.test(asset)) return !!seen[asset];
       if (asset === dom || asset.indexOf("_domainkey") >= 0 || asset.slice(-dom.length - 1) !== "." + dom) return true;

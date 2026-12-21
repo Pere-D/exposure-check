@@ -1,6 +1,7 @@
 /* exposure-check Browser-Collector: nutzt nur öffentliche APIs mit CORS-Freigabe.
  * DNS über DNS-over-HTTPS (Google, Fallback Cloudflare), CT über crt.sh und Cert Spotter,
  * Ports und CVEs über Shodan InternetDB, Anreicherung über CISA KEV, FIRST EPSS und die CVE-Liste.
+ * Datenlecks, Mail-Blacklists, Schadsoftware-Liste und Cloud-Speicher stehen in sources.js.
  */
 (function (root) {
   "use strict";
@@ -603,6 +604,18 @@
       log("  " + result.lookalikes.found.length + " registrierte ähnliche Domains");
       feed("lookalikes", result.lookalikes.found.slice(0, 20).map(function (x) { return "≈ " + x.domain + (x.mx ? " MX" : ""); }));
       stat("lookalikes", result.lookalikes.found.length + " ähnliche");
+    }
+    result.reputation = null;
+    if (opts.sources !== false && root.ECSources) {
+      log("Datenlecks, Blacklists und Cloud-Speicher prüfen ...");
+      await step("sources");
+      // Eigener Resolver: ein Ausfall einer Blacklist ist kein DNS-Fehler der geprüften Domain
+      var rep = result.reputation = await root.ECSources.collect({ domain: domain, rules: rules, mail: mail, hosts: hosts, ips: ipdata, lookalikes: result.lookalikes,
+        dns: new Resolver(), fetchJson: function (u, o) { return withRetry(function () { return fetchJson(u, o); }, 1); }, sources: sources });
+      var listed = rep.mail.ips.filter(function (x) { return x.lists.length; }).length + rep.domains.own.length;
+      feed("sources", rep.breaches.list.map(function (b) { return "LECK " + b.name; }).concat(rep.mail.ips.map(function (x) { return "BL " + x.ip + (x.lists.length ? " " + x.lists.join(",") : " sauber"); }),
+        rep.buckets.found.map(function (b) { return b.kind + " " + b.name; })));
+      stat("sources", rep.breaches.list.length + " Lecks, " + listed + " gelistet");
     }
     sources["DNS-over-HTTPS"] = dns.errors ? dns.errors + " von " + dns.queries + " Abfragen fehlgeschlagen" : "ok (" + dns.queries + " Abfragen)";
     if (mail.errors.length) notes.push("Nicht prüfbar wegen DNS-Fehlern: " + mail.errors.join(", ") + ".");

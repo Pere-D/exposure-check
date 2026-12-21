@@ -41,6 +41,7 @@
       <tr><td>TLS</td><td>Gültigkeit, Ablauf, Hostname, Schlüssel, Signatur, TLS 1.0, 1.1 und 1.3</td><td>Lokaler Befehl</td></tr>
       <tr><td>Web</td><td>HTTPS-Umleitung, HSTS, CSP und ihre Schwächen, Clickjacking-Schutz, nosniff, CORS, Mixed Content, Skripte ohne Integritätsprüfung, veraltete JavaScript-Bibliotheken, CMS- und Serverversion, Cookie-Flags, robots.txt, security.txt</td><td>Lokaler Befehl</td></tr>
       <tr><td>Fehlkonfigurationen</td><td>Offen liegende .git, .env, Backups und Dumps, Status- und Debug-Seiten, Verwaltungsoberflächen, Verzeichnislisten, TRACE, DNS-Zonentransfer, 68 kritische Ports aktiv bestätigt</td><td>Lokaler Befehl, Tiefenprüfung</td></tr>
+      <tr><td>Lecks und Ruf</td><td>Bekannte Datenlecks der Domain, Mailserver auf Spam-Blacklists, Domain und ähnliche Domains auf einer Schadsoftware- und Phishing-Liste, offene Cloud-Speicher</td><td>Have I Been Pwned, SpamCop, PSBL, DroneBL, blocklist.de, Mailspike, HaGeZi, Google Cloud Storage, AWS S3, Azure</td></tr>
       <tr><td>Ohne Bewertung</td><td>Hosting und Netzbetreiber, erkannte Drittanbieter, ähnliche registrierte Domains</td><td>DNS-over-HTTPS, Team Cymru</td></tr>
     </tbody>
   </table></div>
@@ -71,6 +72,7 @@
     <li>Nur geprüfte Kategorien zählen. Fehlen Kategorien, ist die Note «vorläufig». Einen Buchstaben gibt es erst ab drei geprüften Kategorien, ausser eine Obergrenze greift.</li>
     <li>Obergrenzen für bestätigte Findings: hoch höchstens B, kritisch höchstens D. Offener Fernzugriff, offene Datenbanken oder OT-Protokolle ergeben höchstens F.</li>
     <li>Nicht verifizierte Findings lösen keine Obergrenze aus. Ausnahme: eine mögliche aktiv ausgenutzte Schwachstelle (KEV) begrenzt die Note auf C, bis sie geprüft und markiert ist.</li>
+    <li>Datenlecks, ähnliche Domains auf Schadsoftware-Listen, ein Eintrag auf nur einer Blacklist und Cloud-Speicher mit geratenem Namen sind reine Hinweise und ändern die Note nicht. Es zählen: Mailserver auf mindestens zwei Blacklists, die Domain selbst auf der Schadsoftware-Liste und offene Cloud-Speicher, die nachweislich zur Domain gehören.</li>
     <li>Ausfälle sind keine Entwarnung. Antwortet eine Quelle nicht, gilt die Kategorie als nicht geprüft.</li>
     <li>Adressen von CDNs, Shared Hosting und SaaS-Anbietern werden dem Unternehmen nicht angelastet. Alarmzeichen dort erscheinen als «Zuordnung unbestätigt».</li>
     <li>Shared Hosting erkennt die Seite an den Ports von cPanel oder an mehr als drei fremden Domains auf derselben Adresse. Eine offene Datenbank (MySQL, PostgreSQL) zählt dort nur als «Mittel» und begrenzt die Note nicht, denn zuständig ist der Hoster. Bei cPanel gilt das auch für FTP. Betreibst du den Server mit cPanel selbst, trage seine IP unter «Weitere Hosts oder IPs» ein, dann zählt alles voll.</li>
@@ -84,6 +86,7 @@
     <li><b>Subdomains aus CT-Logs und gängige Subdomains:</b> finden Hosts über ausgestellte Zertifikate und über typische Namen wie vpn oder mail.</li>
     <li><b>CVEs anreichern:</b> ergänzt CVSS, EPSS und den KEV-Status.</li>
     <li><b>Ähnliche Domains:</b> sucht registrierte Tippfehler- und Verwechslungsdomains.</li>
+    <li><b>Datenlecks, Blacklists, Cloud-Speicher:</b> fragt die Quellen für den Reiter «Lecks» ab.</li>
     <li><b>Website-Icons laden:</b> zeigt neben jeder Domain ihr Icon. Es kommt vom Favicon-Dienst von Google, die geprüfte Website wird dafür nicht kontaktiert. Gespeicherte Reports enthalten keine Icons.</li>
   </ul>
 
@@ -92,6 +95,7 @@
     <li><b>Offene Ports:</b> Je Server stehen alle bekannten offenen Ports, mit Dienst, Erklärung und Einschätzung, ob das gefährlich ist. Aufgeführt sind auch Ports, die nicht in die Note einfliessen, und unbekannte Ports.</li>
     <li><b>Schwachstellen:</b> Je Server stehen alle möglichen Schwachstellen mit kurzer Erklärung und Einschätzung, die dringendsten zuerst. Grundlage ist nur die erkannte Version. Die Seite kennzeichnet, was umstritten ist, nur den Benutzer statt den Server betrifft oder von der Linux-Distribution vermutlich schon behoben wurde. Auf die Note hat diese Einschätzung keinen Einfluss.</li>
     <li><b>Nachricht an den Hoster:</b> Unter «Massnahmen» stehen je Server fertige Fragen für den Hoster oder IT-Betreuer, zusammengestellt aus offenen Ports, möglichen Schwachstellen, Zertifikaten und Mailserver. Der Text lässt sich anpassen und kopieren, verschickt wird nichts. Als akzeptiert oder Fehlalarm markierte Findings kommen nicht vor.</li>
+    <li><b>Lecks:</b> Wurde der Dienst dieser Domain schon gehackt, stehen ihre Mailserver oder die Domain selbst auf Blacklists, und gibt es offene Cloud-Speicher mit passendem Namen? Ein Speicher gilt nur als eigener, wenn ein DNS-Eintrag der Domain darauf zeigt oder Google die Domain beim Anlegen geprüft hat. Alle anderen Namen sind geraten und können jemand anderem gehören. Bei AWS und Azure sieht der Browser nur, ob es den Namen gibt. Ob Mitarbeitende in fremden Datenlecks stehen, erfährt nur der Besitzer der Domain direkt bei <a href="https://haveibeenpwned.com/DomainSearch">Have I Been Pwned</a>.</li>
     <li><b>Markieren:</b> Jedes Finding lässt sich als akzeptiertes Risiko oder Fehlalarm markieren. Es zählt dann nicht mehr für die Note.</li>
     <li><b>Verlauf:</b> Die Seite merkt sich die letzten Scans jeder Domain im Browser. Der Reiter «Verlauf» zeigt, was seit dem letzten oder einem gewählten früheren Scan neu, weg oder verändert ist: Note, Findings, offene Ports, Subdomains und CVEs. Was in einem der beiden Scans nicht prüfbar war, wird separat aufgeführt und nicht als Änderung gezählt. Verglichen werden nur Scans mit gleichem Umfang, also mit oder ohne lokalen Befehl. «Verlauf löschen» entfernt alles.</li>
     <li><b>Firmen vergleichen:</b> Sobald zwei Domains geprüft sind, erscheint auf der Startseite der Bereich «Firmen vergleichen» mit allen Firmen aus dem Verlauf, die schlechteste Note zuerst. Bis zu fünf lassen sich ankreuzen und stehen dann nebeneinander: Note, Teilnoten, Findings, heikle Ports und CVEs. Darunter steht, wer welches Problem hat. Was bei einer Firma nicht geprüft wurde, ist so angeschrieben und zählt nicht als gut. Der Pfeil prüft eine Firma neu, das Kreuz löscht ihren Verlauf und ihre Markierungen.</li>
@@ -113,7 +117,7 @@
       <tr><td>Netzwerk, offene Ports, Patch-Stand</td><td>Ja, aus Shodan-Daten</td></tr>
       <tr><td>DNS und E-Mail (SPF, DKIM, DMARC, DNSSEC)</td><td>Ja</td></tr>
       <tr><td>TLS, Zertifikate, Web-Header</td><td>Ja, über den lokalen Befehl</td></tr>
-      <tr><td>IP-Reputation und kompromittierte Systeme</td><td>Teilweise: eine offene Bedrohungsliste und Shodan-Hinweise, keine Botnetz-Telemetrie</td></tr>
+      <tr><td>IP-Reputation und kompromittierte Systeme</td><td>Teilweise: offene Bedrohungs-, Spam- und Schadsoftware-Listen und Shodan-Hinweise, keine Botnetz-Telemetrie</td></tr>
       <tr><td>Verwechslungsdomains (Domain Squatting)</td><td>Ja</td></tr>
       <tr><td>Planer: Wirkung einer Massnahme auf die Note</td><td>Ja</td></tr>
       <tr><td>Priorität nach Schweregrad und Asset-Wert</td><td>Ja, Asset-Wert aus dem Hostnamen</td></tr>
@@ -135,7 +139,7 @@
   <ul>
     <li>Geprüft wird nur, was über DNS-Namen der Domain auffindbar ist. Weitere Domains, IP-Bereiche ohne DNS-Eintrag und IPv6 fehlen. «Kein Finding» heisst nicht «kein Risiko».</li>
     <li>Ports und Schwachstellen stammen aus Shodan-Scans, die Tage bis Wochen alt sein können. Schwachstellen sind nur anhand der Version vermutet.</li>
-    <li>Nicht enthalten sind Datenlecks, gestohlene Zugangsdaten, Reputation, interne Sicherheit und Prozesse. Eine TPRM-Plattform ersetzt das Werkzeug nicht.</li>
+    <li>Nicht enthalten sind gestohlene Zugangsdaten einzelner Mitarbeitender, Dark-Web-Daten, interne Sicherheit und Prozesse. Eine TPRM-Plattform ersetzt das Werkzeug nicht.</li>
     <li>Die Note ist ein Indikator, kein Testat. Vor der Weitergabe an Dritte die Findings prüfen.</li>
     <li>Passive Abfragen öffentlicher Quellen sind unkritisch. Aktive Tests an fremden Systemen nur mit schriftlicher Erlaubnis des Eigentümers. Gefundene Schwachstellen bei Dritten über deren security.txt oder das BACS melden.</li>
   </ul>

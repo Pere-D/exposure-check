@@ -154,7 +154,7 @@ def test_history_tab(site, monkeypatch):  # noqa: F811
     with web.pw.sync_playwright() as p:
         browser = p.chromium.launch(executable_path=web.CHROME, args=["--no-sandbox"])
         page = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce").new_page()
-        page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "404" not in m.text else None)
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "404" not in m.text and not web.expected(m) else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
         web.mock(page)
         page.goto(site)

@@ -69,6 +69,17 @@ process.stdout.write(JSON.stringify({m, title: portfolio.matrix(list, rules)[0].
     assert out["ports"][:4] == [[3389, 443], [443], None, None] and out["cves"][0]["kev"] == 1 and out["cves"][2] is None
 
 
+@needs_node
+def test_extra_sources_are_only_compared_when_they_answered():
+    out = node(SETUP + r"""
+const hit = saved(input), id = 'domain_blocklisted', copy = src => Object.assign({}, hit, {keys: {}, snap: Object.assign({}, hit.snap, {src})});
+hit.keys = {[id + '|a.ch']: 'Domain auf Liste (a.ch)'};
+const list = [hit, copy({dom: 'ok'}), copy({dom: ''}), copy(undefined)].map((e, i) => portfolio.rows({['d' + i]: [e]}, {}, rules)[0]);
+process.stdout.write(JSON.stringify(portfolio.matrix(list, rules)[0].cells.map(c => c.state)));
+""", scan(APEX, {"192.0.2.1": ([443], [])}))
+    assert out == ["hit", "none", "na", "na"]          # Quelle ausgefallen oder Scan älter als die Quelle: nicht geprüft
+
+
 @pytest.mark.skipif(web.CHROME is None, reason="Chrome nicht installiert")
 def test_compare_in_browser(site, tmp_path):  # noqa: F811
     web.SHOTS.mkdir(parents=True, exist_ok=True)
@@ -76,7 +87,7 @@ def test_compare_in_browser(site, tmp_path):  # noqa: F811
     with web.pw.sync_playwright() as p:
         browser = p.chromium.launch(executable_path=web.CHROME, args=["--no-sandbox"])
         page = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce", accept_downloads=True).new_page()
-        page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "404" not in m.text else None)
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "404" not in m.text and not web.expected(m) else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
         web.mock(page)
         page.goto(site)

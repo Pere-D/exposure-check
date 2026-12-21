@@ -31,6 +31,14 @@ ZONE = {
     # ähnliche Domains: eine fremde mit Mailserver, eine eigene (gleiche Nameserver)
     ("exarnple.ch", 2): [(2, "ns1.fremd.net.")], ("exarnple.ch", 1): [(1, "192.0.2.50")], ("exarnple.ch", 15): [(15, "10 mx.exarnple.ch.")],
     ("example.com", 2): [(2, "ns1.provider.net.")],
+    # Mail-Blacklists: SpamCop und DroneBL antworten richtig, PSBL lehnt die Abfrage ab, die übrigen fehlen
+    ("2.0.0.127.bl.spamcop.net", 1): [(1, "127.0.0.2")], ("2.0.0.127.dnsbl.dronebl.org", 1): [(1, "127.0.0.1")],
+    ("2.0.0.127.psbl.surriel.com", 1): [(1, "127.255.255.254")], ("10.113.0.203.psbl.surriel.com", 1): [(1, "127.255.255.254")],
+    ("10.113.0.203.bl.spamcop.net", 1): [(1, "127.0.0.2")], ("10.113.0.203.dnsbl.dronebl.org", 1): [(1, "127.0.0.3")],
+    # Cloud-Speicher: ein S3-Bucket ausserhalb von us-east-1 und ein Azure-Konto, erfundene Namen landen auf s3-1-w
+    ("example-backup.s3.amazonaws.com", 1): [(5, "s3-w.eu-central-1.amazonaws.com."), (1, "192.0.2.77")],
+    ("example-dev.s3.amazonaws.com", 1): [(5, "s3-1-w.amazonaws.com."), (1, "192.0.2.78")],
+    ("exampledata.blob.core.windows.net", 1): [(5, "blob.zrh20.store.core.windows.net."), (1, "192.0.2.79")],
     # zweite Domain für den Vergleich
     ("other.ch", 1): [(1, "203.0.113.99")], ("other.ch", 2): [(2, "ns1.x.net."), (2, "ns2.x.net.")],
     ("other.ch", 16): [(16, '"v=spf1 -all"')], ("_dmarc.other.ch", 16): [(16, '"v=DMARC1; p=reject; rua=mailto:a@other.ch"')],
@@ -56,6 +64,17 @@ CRT = [{"name_value": "example.ch\nwww.example.ch", "common_name": "example.ch"}
        {"name_value": "old.example.ch\nweg.example.ch", "common_name": "old.example.ch"}]
 CERTSPOTTER = [{"dns_names": ["example.ch", "status.example.ch", "other.com"]}]
 IPSUM = "# ipsum\n203.0.113.30\t5\n192.0.2.200\t3\n"
+BREACHES = [{"Name": "Example", "Title": "Example Shop", "Domain": "example.ch", "BreachDate": "2024-05-01", "PwnCount": 152445,
+             "DataClasses": ["Email addresses", "Passwords", "Pet names"], "IsVerified": True, "IsFabricated": False, "IsSpamList": False, "IsRetired": False},
+            {"Name": "Fake", "Title": "Fake", "Domain": "example.ch", "BreachDate": "2020-01-01", "PwnCount": 1, "DataClasses": [], "IsFabricated": True}]
+TIF = "# Title: HaGeZi\nexarnple.ch\nmalware.example.net\n"
+GCS = {"www.example.ch": ["storage.objects.list"], "example-public": ["storage.objects.list", "storage.objects.create"], "example-data": 403}
+
+
+def gcs(path):
+    """Antwort von storage.googleapis.com auf testPermissions: (Status, Daten)."""
+    got = GCS.get(path.split("/b/")[1].split("/")[0], 404)
+    return (got, {"error": {"code": got}}) if isinstance(got, int) else (200, {"kind": "storage#testIamPermissionsResponse", "permissions": got})
 
 
 def cve_record(cve):
@@ -160,4 +179,10 @@ class MockSession:
             return Resp(200, cve_record(cve)) if cve in CVES else Resp(404, {})
         if "ipsum" in url:
             return Resp(200, text=IPSUM)
+        if "hagezi" in url:
+            return Resp(200, text=TIF)
+        if url.startswith("https://haveibeenpwned.com/"):
+            return Resp(200, [b for b in BREACHES if b["Domain"] == params["Domain"]])
+        if url.startswith("https://storage.googleapis.com/"):
+            return Resp(*gcs(url))
         return Resp(404, {})

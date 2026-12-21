@@ -177,6 +177,11 @@
     if (!mail && !tls) return null;
     return chapter("config", tls ? "E-Mail, DNS und Verschlüsselung" : "E-Mail und DNS", "", (mail ? '<div class="px-mail">' + mail + "</div>" : "") + (tls ? '<div class="px-tls">' + tls + "</div>" : ""));
   }
+  function sources(r, rules) {
+    var g = P.renderSources(r, rules).groups;
+    if (!g.length) return null;
+    return chapter("sources", "Lecks, Blacklists und Cloud-Speicher", "Hinweise aus öffentlichen Listen. Was davon in die Note zählt, steht bei den Findings.", '<div class="px-sources">' + g.map(function (x) { return "<h3>" + esc(x[1]) + "</h3>" + x[2].replace(/<h3>(.*?)<\/h3>/g, "<h4>$1</h4>"); }).join("") + "</div>");
+  }
   function systems(r) {
     var c = cut(r.hosts || [], MAX_HOSTS);
     if (!c.shown.length) return null;
@@ -225,7 +230,7 @@
     var o = opts || {}, act = P.byPriority(P.actionable(r));
     o = { forWhom: o.forWhom || "", by: o.by || "", short: !!o.short, internal: o.internal !== false, history: o.history || null, diff: o.diff || null };
     var list = [overview(r, rules, o, act), plan(r, rules, act)];
-    if (!o.short) list = list.concat([findings(r, rules, o), ports(r, rules), cves(r, rules), config(r, rules), systems(r)]);
+    if (!o.short) list = list.concat([findings(r, rules, o), ports(r, rules), cves(r, rules), config(r, rules), sources(r, rules), systems(r)]);
     list = list.concat([history(r, rules, o), method(r, rules, o)]).filter(Boolean);
     return cover(r, o, list) + '<div class="px-body">' + list.map(function (c) { return c.html; }).join("") + "</div>";
   }

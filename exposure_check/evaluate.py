@@ -214,6 +214,36 @@ def eval_dns_extras(result: dict, c: Collector) -> None:
             c.add("smtp_cert_invalid", mx, str(s.get("verify_error") or "Zertifikat nicht gültig")[:200])
 
 
+# ---------------------------------------------------------------- Weitere Quellen: Datenlecks, Blacklists, Cloud-Speicher
+
+BUCKET_URI = {"gcs": "gs://", "s3": "s3://", "azure": "azure://"}
+
+
+def eval_sources(result: dict, c: Collector) -> None:
+    rep, domain = result.get("reputation"), result["meta"]["domain"]
+    if not rep:
+        return
+    leaks = (rep.get("breaches") or {}).get("list") or []
+    if leaks:
+        c.add("breach_known", domain, "; ".join(f"{b['name']} ({b['date'] or 'Datum unbekannt'}, {b['count']} Konten)" for b in leaks[:6])
+              + (f" und {len(leaks) - 6} weitere" if len(leaks) > 6 else ""))
+    for x in (rep.get("mail") or {}).get("ips") or []:       # eine einzelne Liste kann sich irren, zwei sind ein Muster
+        if x["lists"]:
+            c.add("mail_ip_blocklisted" if len(x["lists"]) >= 2 else "mail_ip_listed_once", x["ip"], f"Gelistet bei: {', '.join(x['lists'])}; {x['why']}")
+    dom = rep.get("domains") or {}
+    for d in dom.get("own") or []:
+        c.add("domain_blocklisted", d, "Geführt in der Liste HaGeZi Threat Intelligence Feeds")
+    for d in dom.get("lookalikes") or []:
+        c.add("lookalike_blocklisted", d, "Geführt in der Liste HaGeZi Threat Intelligence Feeds")
+    for b in (rep.get("buckets") or {}).get("found") or []:
+        a = b.get("access") or []
+        if not a:
+            continue
+        ev = ", ".join("jeder darf Dateien hochladen" if x == "write" else "jeder darf die Dateiliste abrufen" for x in a)
+        fid = "bucket_guess_open" if not b.get("own") else "bucket_public_write" if "write" in a else "bucket_public_list"
+        c.add(fid, BUCKET_URI[b["kind"]] + b["name"] + "/", ev)
+
+
 # ---------------------------------------------------------------- Netzwerk & Schwachstellen
 
 def cve_bucket(info: Optional[dict]) -> str:
@@ -715,6 +745,7 @@ def evaluate(result: dict, rules: dict) -> dict:
     c = Collector(rules)
     eval_mail(result.get("mail"), domain, c)
     eval_dns_extras(result, c)
+    eval_sources(result, c)
     eval_ips(result, c)
     eval_tls(result, c)
     eval_web(result, c, domain)
