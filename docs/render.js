@@ -394,8 +394,27 @@
   }
 
   // ------------------------------------------------------------ Verdrahtung
+  function showTab(el, id, focus) {
+    var tab = el.querySelector('.rtab[data-tab="' + id + '"]');
+    if (!tab) return;
+    el.__ecTab = id;
+    el.querySelectorAll(".rtab").forEach(function (t) { var on = t === tab; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; });
+    el.querySelectorAll(".rpanel").forEach(function (p) { p.hidden = p.getAttribute("data-panel") !== id; });
+    if (focus) tab.focus();
+    var nav = el.querySelector(".rtabs");          // Reiterleiste ins Bild holen, falls weiter unten gelesen wurde
+    if (nav && nav.getBoundingClientRect().top < 0 && nav.scrollIntoView) nav.scrollIntoView({ block: "start" });
+  }
   function wire(el) {
+    el.addEventListener("keydown", function (ev) {
+      var t = ev.target.closest && ev.target.closest(".rtab");
+      if (!t || ["ArrowLeft", "ArrowRight", "Home", "End"].indexOf(ev.key) < 0) return;
+      var all = Array.prototype.slice.call(el.querySelectorAll(".rtab")), i = all.indexOf(t);
+      i = ev.key === "Home" ? 0 : ev.key === "End" ? all.length - 1 : (i + (ev.key === "ArrowRight" ? 1 : -1) + all.length) % all.length;
+      ev.preventDefault(); showTab(el, all[i].getAttribute("data-tab"), true);
+    });
     el.addEventListener("click", function (ev) {
+      var tb = ev.target.closest(".rtab");
+      if (tb && el.contains(tb)) { showTab(el, tb.getAttribute("data-tab")); return; }
       var b = ev.target.closest("[data-filter],[data-expand]");
       if (!b || !el.contains(b)) return;
       if (b.hasAttribute("data-expand")) {
@@ -409,6 +428,7 @@
       el.querySelectorAll(".filters .chip[data-filter]").forEach(function (c) { c.classList.toggle("active", c.getAttribute("data-filter") === f); });
       el.querySelectorAll(".finding").forEach(function (d) { d.style.display = f === "all" || d.getAttribute("data-sev") === f ? "" : "none"; });
       var sec = el.querySelector("#findings");
+      if (b.classList.contains("count")) showTab(el, "findings");
       if (sec) { sec.open = true; if (b.classList.contains("count")) sec.scrollIntoView({ behavior: "smooth", block: "start" }); }
     });
     el.addEventListener("change", function (ev) {
@@ -425,9 +445,31 @@
     var openIds = {};
     el.querySelectorAll("details.finding[open] select[data-triage]").forEach(function (s) { openIds[s.getAttribute("data-triage")] = true; });
     el.__ecOpts = opts;
-    el.innerHTML = renderHeader(result, rules, opts) + renderSummary(result, rules, opts) + renderFindings(result, rules, opts) +
-      renderPlan(result, rules) + renderMail(result, rules) + renderAssets(result, rules) + renderVendors(result) + renderLookalikes(result) + renderRelated(result) +
-      renderTls(result) + renderLimits(result) + renderMethod(result, rules);
+    // Statt einer langen Seite: Note oben, darunter Reiter. Der gewählte Reiter bleibt beim Neuzeichnen derselben Domain stehen.
+    if (el.__ecDomain !== result.meta.domain) { el.__ecDomain = result.meta.domain; el.__ecTab = "overview"; }
+    if (opts.diff && el.__ecDiff !== opts.diff) { el.__ecDiff = opts.diff; el.__ecTab = "overview"; }      // neuer Vergleich steht in der Übersicht
+    var act = actionable(result), tabs = [
+      ["overview", "Übersicht", null, renderSummary(result, rules, opts) + renderLimits(result)],
+      ["findings", "Findings", result.findings.length, renderFindings(result, rules, opts)],
+      ["plan", "Massnahmen", act.length, renderPlan(result, rules)],
+      ["mail", "DNS & E-Mail", null, renderMail(result, rules)],
+      ["inventory", "Assets & Anbieter", (result.hosts || []).length, renderAssets(result, rules) + renderVendors(result) + renderLookalikes(result) + renderRelated(result) + renderTls(result)],
+      ["method", "Methodik", null, renderMethod(result, rules)]
+    ].filter(function (t) { return t[3]; });
+    if (!tabs.some(function (t) { return t[0] === el.__ecTab; })) el.__ecTab = "overview";
+    el.innerHTML = renderHeader(result, rules, opts) +
+      '<nav class="rtabs" role="tablist" aria-label="Bereiche des Reports">' + tabs.map(function (t) {
+        var on = t[0] === el.__ecTab;
+        return '<button type="button" class="rtab" role="tab" id="rtab-' + t[0] + '" data-tab="' + t[0] + '" aria-controls="tab-' + t[0] + '" aria-selected="' + on + '" tabindex="' + (on ? 0 : -1) + '">' +
+          esc(t[1]) + (t[2] !== null ? ' <span class="rtab-n">' + esc(t[2]) + "</span>" : "") + "</button>";
+      }).join("") + "</nav>" +
+      tabs.map(function (t) {
+        return '<div class="rpanel" role="tabpanel" id="tab-' + t[0] + '" data-panel="' + t[0] + '" aria-labelledby="rtab-' + t[0] + '"' + (t[0] === el.__ecTab ? "" : " hidden") + ">" + t[3] + "</div>";
+      }).join("");
+    // In einem Reiter ist alles aufgeklappt, nur Assets & Anbieter bleibt als Liste zum Aufklappen
+    el.querySelectorAll(".rpanel:not([data-panel=inventory]) > details.section").forEach(function (d) { d.open = true; });
+    var inv = el.querySelector(".rpanel[data-panel=inventory] > details.section");
+    if (inv) inv.open = true;
     el.querySelectorAll("[data-w]").forEach(function (s) { s.style.width = s.getAttribute("data-w") + "%"; });
     Object.keys(openIds).forEach(function (id) {
       var s = el.querySelector('select[data-triage="' + id + '"]');

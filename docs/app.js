@@ -167,8 +167,8 @@
     else if (opts.keepDiff !== true) state.diff = state.diffs[result.meta.domain] || null;     // Vergleich je Domain behalten
     state.portfolio[result.meta.domain] = state.result;
     ECRender.render(state.result, state.rules, reportEl, { diff: state.diff, trend: trend(state.result), onTriage: onTriage });
-    var hero = reportEl.querySelector(".hero");               // nächster Schritt direkt unter der Note
-    if (hero && hero.nextSibling) reportEl.insertBefore(step2, hero.nextSibling); else reportEl.appendChild(step2);
+    var overview = reportEl.querySelector("#tab-overview");   // nächster Schritt zuoberst in der Übersicht, direkt unter der Note
+    if (overview) overview.insertBefore(step2, overview.firstChild); else reportEl.appendChild(step2);
     reportEl.classList.remove("hidden");
     actions.classList.remove("hidden");
     document.body.classList.add("has-report");                // Startseite schrumpft auf die Eingabezeile
