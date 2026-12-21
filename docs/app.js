@@ -5,10 +5,10 @@
   var REPO = "https://github.com/Pere-D/exposure-check";
   var HEADER_ALLOW = ["strict-transport-security", "content-security-policy", "x-frame-options", "x-content-type-options",
     "referrer-policy", "permissions-policy", "server", "x-powered-by"];
-  var MAX_DOMAINS = 15, MAX_IMPORT = 5 * 1024 * 1024, HIST_KEY = "ec-history-v1", TRIAGE_KEY = "ec-triage-v1";
+  var MAX_DOMAINS = 15, MAX_IMPORT = 5 * 1024 * 1024, TRIAGE_KEY = "ec-triage-v1";
   var $ = function (s) { return document.querySelector(s); };
   var stage = null;
-  var state = { rules: null, result: null, sums: null, portfolio: {}, order: [], diff: null, diffs: {},
+  var state = { rules: null, result: null, sums: null, portfolio: {}, order: [], base: {}, saved: true,
     platform: /Win/i.test(navigator.platform || navigator.userAgent) ? "win" : "mac", deep: false };
 
   var form = $("#scan-form"), input = $("#domain"), btn = $("#scan-btn"), msg = $("#msg");
@@ -155,19 +155,22 @@
     var t = store(TRIAGE_KEY)[result.meta.domain];
     result.triage = t && typeof t === "object" ? t : (result.triage || {});
   }
+  // Speichert den Scan und liefert den letzten früheren Scan mit gleichem Umfang
   function record(result) {
-    var hist = store(HIST_KEY), d = result.meta.domain, list = hist[d] || [];
-    var prev = list.filter(function (e) { return e.mode === result.meta.mode && e.t !== result.meta.started; }).pop() || null;
-    list = list.filter(function (e) { return !(e.t === result.meta.started && e.mode === result.meta.mode); });
-    list.push({ t: result.meta.started, mode: result.meta.mode, score: result.score.overall, grade: result.score.grade, keys: ECEngine.findingKeys(result) });
-    hist[d] = list.slice(-12);
-    var domains = Object.keys(hist);
-    if (domains.length > 60) delete hist[domains[0]];
-    store(HIST_KEY, hist);
+    var hist = ECHistory.load(localStore()), d = result.meta.domain, e = ECHistory.entry(result, ECEngine);
+    var prev = (hist[d] || []).filter(function (x) { return x.mode === e.mode && x.t < e.t; }).pop() || null;
+    ECHistory.add(hist, d, e);
+    state.saved = ECHistory.save(localStore(), hist, e);
     return prev;
   }
-  function trend(result) {
-    return (store(HIST_KEY)[result.meta.domain] || []).filter(function (e) { return e.mode === result.meta.mode; }).map(function (e) { return e.score; });
+  function localStore() { try { return window.localStorage; } catch (e) { return null; } }
+  function scans(result) {
+    var all = ECHistory.load(localStore())[result.meta.domain] || [], same = all.filter(function (e) { return e.mode === result.meta.mode; });
+    return { same: same, other: all.length - same.length };
+  }
+  function compareWith(base, result) {
+    if (!base) return null;
+    try { return ECHistory.compare(base, result, state.rules, ECEngine); } catch (e) { return null; }     // beschädigter Eintrag
   }
 
   // ------------------------------------------------------------ Anzeige
@@ -175,15 +178,15 @@
     opts = opts || {};
     applyTriage(result);
     state.result = ECEngine.evaluate(result, state.rules);
-    if (opts.record) {
-      var prev = record(state.result);
-      state.diff = prev ? ECEngine.diff(prev.keys || {}, prev.grade ? prev.score : null, state.result, state.rules) : null;
-      if (state.diff) state.diff.since = prev.t;
-      state.diffs[result.meta.domain] = state.diff;
-    } else if (opts.diff) state.diffs[result.meta.domain] = state.diff = opts.diff;
-    else if (opts.keepDiff !== true) state.diff = state.diffs[result.meta.domain] || null;     // Vergleich je Domain behalten
+    var d = result.meta.domain, tab = opts.tab;
+    if (opts.record) { state.base[d] = record(state.result); if (state.base[d]) tab = tab || "overview"; }     // neuer Vergleich steht in der Übersicht
+    else if ("base" in opts) state.base[d] = opts.base;      // sonst bleibt der gewählte Vergleich je Domain stehen
+    if (opts.touch && scans(state.result).same.some(function (e) { return e.t === result.meta.started; })) record(state.result);      // Note im Verlauf nachführen
+    var base = state.base[d] || null, diff = compareWith(base, state.result), list = scans(state.result);
     state.portfolio[result.meta.domain] = state.result;
-    ECRender.render(state.result, state.rules, reportEl, { diff: state.diff, trend: trend(state.result), onTriage: onTriage });
+    ECRender.render(state.result, state.rules, reportEl, { diff: diff, tab: tab, onTriage: onTriage, onCompare: onCompare,
+      trend: list.same.map(function (e) { return e.score; }),
+      history: { entries: list.same, other: list.other, saved: state.saved, current: result.meta.started, base: base && diff ? base.t : null } });
     var overview = reportEl.querySelector("#tab-overview");   // nächster Schritt zuoberst in der Übersicht, direkt unter der Note
     if (overview) overview.insertBefore(step2, overview.firstChild); else reportEl.appendChild(step2);
     reportEl.classList.remove("hidden");
@@ -201,7 +204,16 @@
     all[d] = t;
     store(TRIAGE_KEY, all);
     state.result.triage = t;
-    show(state.result, { keepDiff: true });
+    show(state.result, { touch: true });
+  }
+  function onCompare(t) {
+    var base = scans(state.result).same.filter(function (e) { return e.t === t; })[0];
+    if (!base) return;
+    show(state.result, { base: base, tab: "history" });
+    var again = Array.prototype.filter.call(reportEl.querySelectorAll("[data-compare]"), function (b) { return b.getAttribute("data-compare") === t; })[0];
+    if (again) again.focus({ preventScroll: true });
+    var changes = reportEl.querySelector("#changes");
+    if (changes) changes.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   function parseExtra(text, domain) {
@@ -440,9 +452,7 @@
           if (!state.result) { say("Zuerst eine Domain prüfen, dann den früheren Report wählen."); return; }
           if (!validReport(data) || data.meta.domain !== state.result.meta.domain) { say("Der Report gehört nicht zur angezeigten Domain."); return; }
           var old = ECEngine.evaluate(cleanReport(data), state.rules);
-          var diff = ECEngine.diff(ECEngine.findingKeys(old), old.score.grade ? old.score.overall : null, state.result, state.rules);
-          diff.since = old.meta.finished || old.meta.started;
-          show(state.result, { diff: diff });
+          show(state.result, { base: ECHistory.entry(old, ECEngine), tab: "overview" });
           reportEl.scrollIntoView({ behavior: "smooth", block: "start" });
         } else if (data && data.collector === "exposure-check") {
           if (!state.result) { say("Bitte zuerst oben die Domain prüfen, dann die Datei hineinziehen."); return; }
@@ -472,7 +482,7 @@
         } else if (validReport(data)) {
           input.value = data.meta.domain;
           if (state.order.indexOf(data.meta.domain) < 0) state.order.push(data.meta.domain);
-          show(cleanReport(data));
+          show(cleanReport(data), { base: null });
           reportEl.scrollIntoView({ behavior: "smooth", block: "start" });
         } else say("Unbekanntes Format. Erwartet wird die Datei des Collectors oder ein exposure-check-Report.");
       } catch (e) { say("Die Datei konnte nicht verarbeitet werden."); }
@@ -531,8 +541,8 @@
       return;
     }
     b.removeAttribute("data-armed"); b.textContent = "Verlauf löschen";
-    try { localStorage.removeItem(HIST_KEY); localStorage.removeItem(TRIAGE_KEY); } catch (e) { /* egal */ }
-    state.diff = null; state.diffs = {};
+    try { localStorage.removeItem(ECHistory.KEY); localStorage.removeItem(TRIAGE_KEY); } catch (e) { /* egal */ }
+    state.base = {};
     say("Verlauf und Markierungen in diesem Browser wurden gelöscht.", "ok");
     if (state.result) { state.result.triage = {}; show(state.result); }
     return;

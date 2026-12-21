@@ -9,7 +9,7 @@
 <title>Doku · exposure-check</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060a12'/%3E%3Cpath d='M16 4 6 8v7c0 6.3 4.2 11.3 10 13 5.800-1.700 10-6.700 10-13V8z' fill='none' stroke='%233ee6d2' stroke-width='2.200' stroke-linejoin='round'/%3E%3Cpath d='m11.500 16 3.300 3.300 5.700-6.600' stroke='%233ee6d2' stroke-width='2.400' fill='none' stroke-linecap='square'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="fonts.css?v=1.9.0">
-<link rel="stylesheet" href="style.css?v=1.10.0">
+<link rel="stylesheet" href="style.css?v=1.9.0">
 </head>
 <body class="standalone">
 <header class="site wrap">
@@ -90,7 +90,7 @@
   <ul>
     <li><b>Offene Ports:</b> Je Server stehen alle bekannten offenen Ports, mit Dienst, Erklärung und Einschätzung, ob das gefährlich ist. Aufgeführt sind auch Ports, die nicht in die Note einfliessen, und unbekannte Ports.</li>
     <li><b>Markieren:</b> Jedes Finding lässt sich als akzeptiertes Risiko oder Fehlalarm markieren. Es zählt dann nicht mehr für die Note.</li>
-    <li><b>Verlauf:</b> Die Seite merkt sich frühere Prüfungen im Browser und zeigt, was neu ist und was behoben wurde. «Verlauf löschen» entfernt alles.</li>
+    <li><b>Verlauf:</b> Die Seite merkt sich die letzten Scans jeder Domain im Browser. Der Reiter «Verlauf» zeigt, was seit dem letzten oder einem gewählten früheren Scan neu, weg oder verändert ist: Note, Findings, offene Ports, Subdomains und CVEs. Was in einem der beiden Scans nicht prüfbar war, wird separat aufgeführt und nicht als Änderung gezählt. Verglichen werden nur Scans mit gleichem Umfang, also mit oder ohne lokalen Befehl. «Verlauf löschen» entfernt alles.</li>
     <li><b>Massnahmenplan:</b> Findings nach Priorität mit Aufwand, Frist und Bezug zu IKT-Minimalstandard, NIST CSF 2.0, ISO/IEC 27001 und, bei OT und Fernzugriff, IEC 62443-3-3.</li>
     <li><b>Priorität P1 bis P6:</b> ergibt sich aus dem Schweregrad und dem Wert des betroffenen Systems. Ein offener Fernzugriff auf dem VPN-Gateway kommt vor demselben Befund auf einem Testsystem. Den Wert leitet die Seite aus dem Hostnamen ab (zum Beispiel vpn, mail, portal, scada gegenüber test, dev, demo).</li>
     <li><b>Wirkung:</b> Der Plan zeigt je Massnahme, um wie viele Punkte der Score steigt und ob sich die Note verbessert.</li>

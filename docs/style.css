@@ -227,7 +227,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
 }
 .rtabs::-webkit-scrollbar { display: none; }
 .rtab {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; appearance: none; border: 0; border-radius: 10px; padding: 9px 16px; cursor: pointer;
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; appearance: none; border: 0; border-radius: 10px; padding: 9px 11px; cursor: pointer;
   background: transparent; color: var(--muted); font: 600 14px var(--display); letter-spacing: .03em; transition: color .15s, background .15s, box-shadow .2s;
 }
 .rtab:hover { color: var(--ink); background: rgba(255, 255, 255, .05); }
@@ -337,6 +337,17 @@ tr.cdn td { color: var(--muted); }
 .diff { margin-top: 14px; padding: 10px 14px; background: var(--card-2); border: 1px solid var(--line); border-left: 2px solid var(--low); }
 .diff h3 { margin: 0 0 2px; }
 .diff p { margin: 4px 0; }
+.diff .btn { margin: 6px 0 4px; }
+.diff-sum { display: flex; flex-wrap: wrap; gap: 2px 20px; font-size: 14px; }
+/* Verlauf: Rot für neue Risiken, Grün für verschwundene, Blau für neutrale Änderungen */
+.chg-new-findings, .chg-new-ports, .chg-new-cves { color: var(--crit); } .chg-gone-findings, .chg-gone-ports, .chg-gone-cves { color: var(--ok); }
+.chg-new-hosts { color: var(--low); } .chg-gone-hosts { color: var(--muted); } .chg-mod { color: var(--med); }
+.chg-list table { table-layout: fixed; min-width: 620px; }
+.chg-list th:first-child { width: 124px; } .chg-list th:nth-child(2) { width: 42%; } .chg-list th:last-child { width: 116px; }
+.chg-list td { overflow-wrap: anywhere; }
+.count-diff { margin-top: 8px; border-color: var(--accent); } .count-diff b { color: var(--accent); }
+.hist-score { min-width: 130px; } .hist-score .bar { height: 6px; margin-top: 4px; }
+[data-compare][aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
 .spark { display: block; width: 120px; height: 28px; margin: 6px auto 0; }
 .spark-line { fill: none; stroke: var(--accent); stroke-width: 2; }
 .hero-left { text-align: center; }
@@ -399,7 +410,7 @@ tr.current td { background: rgba(62, 230, 210, .07); }
   .doc h1 { background: none; color: var(--ink); filter: none; }
   .card { box-shadow: none; }
   .hero { background-image: none !important; }
-  header.site, .start, .stage, .stage-sky, .fold, .local, .filters, footer.site, .actions, .triage, #portfolio { display: none !important; }
+  header.site, .start, .stage, .stage-sky, .fold, .local, .filters, [data-goto], [data-compare], footer.site, .actions, .triage, #portfolio { display: none !important; }
   body { display: block; }
   .card { clip-path: none; background: #fff; break-inside: avoid; }
   .ring-fg { filter: none; }
