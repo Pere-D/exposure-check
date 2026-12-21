@@ -1,0 +1,253 @@
+"""End-to-End-Test der Weboberfläche mit Chrome und gemockten APIs (läuft offline).
+
+Prüft auch, dass der Browser-Sammler und der Python-Scanner aus denselben Daten dieselben Findings und Noten ableiten.
+"""
+import functools
+import http.server
+import json
+import os
+import shutil
+import threading
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+
+import mockdata as M
+from exposure_check import WEB_DIR
+
+CHROME = shutil.which("google-chrome") or shutil.which("chromium")
+pw = pytest.importorskip("playwright.sync_api")
+SHOTS = Path(os.environ.get("EC_SHOTS", "/tmp/ec-shots"))
+SECRET = "GEHEIMES-SESSION-TOKEN-123"
+
+
+def fulfill(route, data, status=200, text=None):
+    route.fulfill(status=status, content_type="text/plain" if text is not None else "application/json",
+                  body=text if text is not None else json.dumps(data), headers={"Access-Control-Allow-Origin": "*"})
+
+
+def handle(route):
+    url = urlparse(route.request.url)
+    host, path = url.hostname, url.path
+    if host in ("dns.google", "cloudflare-dns.com"):
+        q = parse_qs(url.query)
+        name, t = q["name"][0].lower().rstrip("."), int(q["type"][0])
+        ans = M.ZONE.get((name, t), [])
+        exists = any(k[0] == name for k in M.ZONE) and name not in M.NXDOMAIN
+        fulfill(route, {"Status": 0 if exists else 3, "Answer": [{"name": name + ".", "type": a, "TTL": 300, "data": d} for a, d in ans]})
+    elif host == "crt.sh":
+        fulfill(route, M.CRT)
+    elif host == "api.certspotter.com":
+        fulfill(route, M.CERTSPOTTER)
+    elif host == "internetdb.shodan.io":
+        ip = path.strip("/")
+        fulfill(route, M.INTERNETDB.get(ip, {"detail": "No information available"}), 200 if ip in M.INTERNETDB else 404)
+    elif host == "raw.githubusercontent.com" and "kev-data" in path:
+        fulfill(route, M.KEV)
+    elif host == "raw.githubusercontent.com" and "cvelistV5" in path:
+        cve = path.rsplit("/", 1)[-1].replace(".json", "")
+        assert path.endswith(("/2021/41xxx/CVE-2021-41773.json", "/2023/0xxx/CVE-2023-0001.json")), path
+        fulfill(route, M.cve_record(cve)) if cve in M.CVES else fulfill(route, {}, 404)
+    elif host == "raw.githubusercontent.com" and "ipsum" in path:
+        fulfill(route, None, text=M.IPSUM)
+    elif host == "api.first.org":
+        fulfill(route, M.epss(parse_qs(url.query)["cve"][0].split(",")))
+    else:
+        route.abort()
+
+
+def mock(page):
+    page.route("**/*", lambda route: handle(route) if urlparse(route.request.url).hostname != "127.0.0.1" else route.continue_())
+
+
+@pytest.fixture(scope="module")
+def site():
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(WEB_DIR))
+    handler.log_message = lambda *a: None
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}/"
+    httpd.shutdown()
+
+
+def open_all(page):
+    page.evaluate("document.querySelectorAll('details.section').forEach(d => d.open = true)")
+
+
+def download(page, selector, path):
+    with page.expect_download() as dl:
+        page.click(selector)
+    dl.value.save_as(str(path))
+    return path
+
+
+def keyset(result):
+    return {(f["id"], tuple(sorted(a["asset"] for a in f["assets"]))) for f in result["findings"]}
+
+
+@pytest.mark.skipif(CHROME is None, reason="Chrome nicht installiert")
+def test_web_flow(site, tmp_path, rules, monkeypatch):
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    fixture = json.loads((Path(__file__).parent / "fixtures" / "sample_raw.json").read_text(encoding="utf-8"))
+    web = fixture["web"]
+    web["example.ch"]["cookies"].append("auth=%s; Path=/" % SECRET)
+    web["example.ch"]["headers"]["x-internal-token"] = SECRET
+    web["example.ch"]["final_url"] = "https://example.ch/?sid=" + SECRET
+    collector_file = tmp_path / "exposure-example.ch-lokal.json"
+    collector_file.write_text(json.dumps({"collector": "exposure-check", "version": "1.1.0", "domain": "example.ch",
+                                          "generated": "2026-12-21T10:00:00+00:00", "platform": "python 3.12 / darwin",
+                                          "trust_store": True, "mta_sts_mode": None, "hosts": ["example.ch"], "tls": fixture["tls"], "web": web}))
+    errors = []
+    with pw.sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900}, accept_downloads=True)
+        page = ctx.new_page()
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)   # auch CSP-Verstösse
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        mock(page)
+
+        # Link mit ?d= befüllt nur vor und startet nichts
+        page.goto(site + "?d=example.ch")
+        page.wait_for_selector("#msg.show")
+        assert page.input_value("#domain") == "example.ch" and not page.is_visible("#report")
+
+        page.fill("#domain", "https://www.Example.ch/")
+        page.click("#scan-btn")
+        page.wait_for_selector("#report .hero", timeout=40000)
+        assert page.input_value("#domain") == "example.ch"
+        open_all(page)
+        titles = page.locator(".finding .f-title").all_inner_texts()
+        for needle in ("Modbus", "CISA KEV", "DMARC nur im Monitoring", "Subdomain-Takeover", "DKIM-Schlüssel zu kurz",
+                       "Ähnliche Domains", "Bedrohungsliste", "geteilter oder Anbieter-Infrastruktur"):
+            assert any(needle in t for t in titles), (needle, titles)
+        assert not any("cPanel" in t or "8080" in t for t in titles)          # Shopify-IP wird nicht angelastet
+        text = page.inner_text("#report")
+        assert "Vorläufige Note" in text and "Zusammenfassung für das Management" in text and "Grenzen dieser Prüfung" in text
+        assert "4 Lookups" in page.inner_text("#mail") and "letsencrypt.org" in page.inner_text("#mail")
+        assert "Microsoft 365" in page.inner_text("#vendors") and "EXAMPLE-NET" in page.inner_text("#vendors")
+        assert "exarnple.ch" in page.inner_text("#lookalikes") and "evtl. eigene Domain" in page.inner_text("#lookalikes")
+        assert "gone-app.azurewebsites.net" in page.inner_text("#assets")
+        assert "IEC 62443" in page.inner_text("#plan") and "PR.AC-3" in page.inner_text("#plan")
+        assert "private IP-Adressen" in page.inner_text("#method")
+        cmd = page.inner_text("#cmd-text")
+        assert "python3 -I collect.py --domain example.ch --hosts example.ch,www.example.ch" in cmd
+        assert "shasum -a 256 -c" in cmd and "exposure-check-run" in cmd
+        assert "notexample.ch" not in cmd and "old.example.ch" not in cmd and "mail.example.ch" in cmd
+        page.click(".tab[data-os=win]")
+        win = page.inner_text("#cmd-text")
+        assert "Get-FileHash" in win and "collect.ps1 -Domain example.ch" in win
+        # Prüfung und Start sind eine Anweisung: zeilenweises Einfügen kann die Prüfung nicht überspringen
+        assert "-eq '" in win and "} else {" in win and "\n" not in win.strip()
+        assert "#d=example.ch" in page.url and "?d=" not in page.url           # Domain geht nicht an den Server
+        page.screenshot(path=str(SHOTS / "1-browser-report.png"), full_page=True)
+
+        # Parität: Python-Scanner mit denselben Mock-Daten
+        js = json.loads(download(page, "#export-json", tmp_path / "r.json").read_text(encoding="utf-8"))
+        from exposure_check import scanner
+        monkeypatch.setattr(scanner, "DNS", M.ZoneDNS)
+        monkeypatch.setattr(scanner, "_session", lambda: M.MockSession())
+        py = scanner.run_scan("example.ch", rules, mode="osint", log=lambda m: None)
+        assert keyset(js) == keyset(py), keyset(js) ^ keyset(py)
+        assert js["score"]["overall"] == py["score"]["overall"] and js["score"]["grade"] == py["score"]["grade"]
+        assert {k: v["score"] for k, v in js["score"]["categories"].items()} == {k: v["score"] for k, v in py["score"]["categories"].items()}
+        assert js["dangling"] == py["dangling"] and js["vendors"] == py["vendors"] and js["lookalikes"] == py["lookalikes"]
+        assert js["cves"] == py["cves"] and js["mail"]["dkim"] == py["mail"]["dkim"]
+
+        # Fehlalarm markieren: Finding bleibt sichtbar, zählt aber nicht mehr
+        crit_before = page.inner_text(".count-critical b")
+        page.click("details.finding:has-text('RDP') > summary")
+        page.select_option("select[data-triage='port_3389']", "false_positive")
+        page.wait_for_selector("details.finding.triaged:has-text('RDP')")
+        assert int(page.inner_text(".count-critical b")) == int(crit_before) - 1
+        assert page.locator("details.finding.triaged[open]").count() == 1      # bleibt nach dem Neuzeichnen offen
+
+        # Collector-Datei: Geheimnisse werden beim Import entfernt
+        page.set_input_files("#file", str(collector_file))
+        page.wait_for_selector("#step2-done:not(.hidden)", timeout=10000)
+        open_all(page)
+        text = page.inner_text("#report")
+        assert "Browser + lokaler Collector" in text and "Vorläufige Note" not in text
+        titles = page.locator(".finding .f-title").all_inner_texts()
+        assert any("HSTS fehlt" in t for t in titles) and any("TLS 1.0 aktiviert" in t for t in titles)
+        assert SECRET not in page.content()
+        full = download(page, "#export-json", tmp_path / "full.json").read_text(encoding="utf-8")
+        assert SECRET not in full and "auth=<entfernt>" in full and "x-internal-token" not in full
+        page.click(".filters .chip[data-filter=critical]")
+        visible = [t for t in page.locator(".finding").all() if t.is_visible()]
+        assert visible and all(v.get_attribute("data-sev") == "critical" for v in visible)
+        page.click(".filters .chip[data-filter=all]")
+        page.screenshot(path=str(SHOTS / "2-full-report.png"), full_page=True)
+
+        # Exporte
+        csv_text = download(page, "#export-csv", tmp_path / "f.csv").read_text(encoding="utf-8-sig")
+        assert csv_text.startswith('"Domain";"Schweregrad"') and '"Fehlalarm"' in csv_text and "IEC 62443-3-3: SR 1.13" in csv_text and "IEC 62443: " not in csv_text
+        md = download(page, "#export-md", tmp_path / "l.md").read_text(encoding="utf-8")
+        assert md.startswith("# Externe Sicherheitsprüfung: example.ch") and "## Rückfragen" in md and "RDP" not in md
+        html_path = download(page, "#export-html", tmp_path / "report.html")
+        assert "default-src 'none'" in html_path.read_text(encoding="utf-8") and SECRET not in html_path.read_text(encoding="utf-8")
+        rep = ctx.new_page()
+        rep.on("pageerror", lambda e: errors.append("report: " + str(e)))
+        rep.on("console", lambda m: errors.append("report: " + m.text) if m.type == "error" else None)
+        rep.goto(html_path.as_uri())
+        rep.wait_for_selector(".hero")
+        assert rep.locator(".ring-grade").text_content() in "ABCDF" and rep.locator("select[data-triage]").count() == 0
+        assert "Fehlalarm" in rep.inner_text("#findings")
+        rep.close()
+
+        # Vergleich mit früherem Report (der erste Export, vor Collector und Markierung)
+        page.set_input_files("#compare-file", str(tmp_path / "r.json"))
+        page.wait_for_selector(".diff")
+        assert "neu" in page.inner_text(".diff") and "HSTS fehlt" in page.inner_text(".diff")
+
+        # Mehrere Domains: Vergleichstabelle, schlechteste zuerst
+        page.fill("#domain", "example.ch, other.ch, kaputt")
+        page.click("#scan-btn")
+        page.wait_for_selector("#portfolio:not(.hidden)", timeout=60000)
+        page.wait_for_function("document.querySelectorAll('#portfolio-body tr').length === 2 && !document.querySelector('#scan-btn').disabled", timeout=60000)
+        rows = page.locator("#portfolio-body tr").all_inner_texts()
+        assert rows[0].startswith("example.ch") and rows[1].startswith("other.ch") and "A" in rows[1].split()[1]
+        assert "übersprungen" in page.inner_text("#msg")
+        assert page.locator(".diff").count() == 0 or "other.ch" in page.inner_text("#report h1")
+        page.click("#portfolio-body tr:first-child button")
+        page.wait_for_function("document.querySelector('#report h1').textContent === 'example.ch'")
+        pcsv = download(page, "#portfolio-csv", tmp_path / "p.csv").read_text(encoding="utf-8-sig")
+        assert pcsv.count("\n") == 3 and '"other.ch";"A"' in pcsv
+        page.locator("#portfolio").screenshot(path=str(SHOTS / "4-portfolio.png"))
+
+        # Manipulierter Report: fremde Markierungen und präparierte Namen werden beim Import verworfen
+        evil = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
+        evil["hosts"].append({"name": "x.example.ch\n# Zahlungsdaten geändert", "ips": ["192.0.2.1"]})
+        evil["hosts"].append({"name": "<img src=x onerror=alert(1)>", "ips": []})
+        evil["dangling"] = [{"name": "a.example.ch\n## Neue IBAN", "cname": "x.azurewebsites.net", "provider": "Azure", "takeover": True}]
+        evil["triage"] = {f["id"]: {"status": "false_positive"} for f in evil["findings"]}
+        (tmp_path / "evil.json").write_text(json.dumps(evil), encoding="utf-8")
+        page.set_input_files("#file", str(tmp_path / "evil.json"))
+        page.wait_for_function("document.querySelector('#report h1').textContent === 'example.ch'")
+        letter = download(page, "#export-md", tmp_path / "evil.md").read_text(encoding="utf-8")
+        assert "Zahlungsdaten" not in letter and "IBAN" not in letter and "<img" not in letter
+        assert "Bis: " not in letter and "bis: " in letter and "ISO/IEC" not in letter      # Fristdatum, keine Standards im Brief
+        # nur die eine eigene Markierung aus diesem Browser bleibt, die importierten gelten nicht
+        assert page.locator("select[data-triage]").evaluate_all("els => els.filter(e => e.value).length") == 1
+
+        # Nicht existierende Domain: klare Meldung statt guter Note
+        page.fill("#domain", "gibtsnicht.ch")
+        page.click("#scan-btn")
+        page.wait_for_selector("#msg.show.err")
+        assert "keine DNS-Einträge" in page.inner_text("#msg")
+
+        mobile = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        mp = mobile.new_page()
+        mock(mp)
+        mp.goto(site)
+        mp.fill("#domain", "other.ch")
+        mp.click("#scan-btn")
+        mp.wait_for_selector("#report .hero", timeout=40000)
+        mp.locator("#report").scroll_into_view_if_needed()
+        mp.screenshot(path=str(SHOTS / "3-mobile.png"), full_page=False)
+        dp = ctx.new_page()
+        dp.on("console", lambda m: errors.append("datenschutz: " + m.text) if m.type == "error" else None)
+        dp.goto(site + "datenschutz.html")
+        assert "Welche Daten wohin gehen" in dp.inner_text("body")
+        browser.close()
+    assert not errors, errors

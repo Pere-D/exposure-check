@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>exposure-check · Datenschutz und Nutzungshinweise</title>
+<meta name="theme-color" content="#060a12">
+<link rel="stylesheet" href="fonts.css?v=1.2.0">
+<link rel="stylesheet" href="style.css?v=1.2.0">
+</head>
+<body class="standalone">
+<main class="wrap">
+  <section class="card step mt">
+    <p><a href="./">Zurück zu exposure-check</a></p>
+    <h1>Datenschutz und Nutzungshinweise</h1>
+    <p class="lead">Stand: Dezember 2026. exposure-check ist ein Open-Source-Werkzeug ohne eigenen Server. Betreiber dieser Seite ist der Inhaber des GitHub-Kontos <a href="https://github.com/Pere-D">Pere-D</a>. Kontakt über das <a href="https://github.com/Pere-D/exposure-check/issues">GitHub-Repository</a>.</p>
+
+    <h2>Welche Daten wohin gehen</h2>
+    <p>Die Seite wird von GitHub Pages ausgeliefert. GitHub verarbeitet dabei technische Zugriffsdaten wie deine IP-Adresse. Der Betreiber dieser Seite hat darauf keinen Zugriff und führt keine eigene Auswertung durch. Es gibt keine Cookies, kein Tracking und keine Werbung.</p>
+    <p>Wenn du eine Prüfung startest, fragt dein Browser die folgenden Dienste direkt ab. Diese sehen deine IP-Adresse und die angefragten Werte:</p>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Dienst</th><th>Übermittelt</th><th>Sitz</th></tr></thead>
+      <tbody>
+        <tr><td>Google Public DNS (dns.google), Fallback Cloudflare DNS</td><td>Domain, Hostnamen, Varianten der Domain, IP-Adressen in umgekehrter Schreibweise (für Team Cymru)</td><td>USA</td></tr>
+        <tr><td>crt.sh (Sectigo) und Cert Spotter (SSLMate)</td><td>Domain</td><td>USA</td></tr>
+        <tr><td>Shodan InternetDB</td><td>IP-Adressen der gefundenen Hosts</td><td>USA</td></tr>
+        <tr><td>FIRST (EPSS)</td><td>CVE-Nummern</td><td>USA</td></tr>
+        <tr><td>GitHub (raw.githubusercontent.com)</td><td>CVE-Nummern (CVE-Liste), sonst nur Abruf fester Listen (CISA KEV, ipsum)</td><td>USA</td></tr>
+      </tbody>
+    </table></div>
+    <p>Diese Dienste liegen ausserhalb der Schweiz und des EWR. Wer das nicht möchte, nutzt die Kommandozeilen-Version mit eigenem Resolver oder verzichtet auf die Prüfung. Die DNS-Abfragen werden ohne Angabe deines Netzes gestellt (EDNS Client Subnet ist abgeschaltet), die Nameserver der geprüften Domain sehen also nur den Resolver. Die geprüfte Domain steht nach dem Start hinter einem <span class="mono">#</span> in der Adresszeile. Dieser Teil wird nicht an GitHub übertragen, kann aber im Browserverlauf landen.</p>
+
+    <h2>Was in deinem Browser gespeichert wird</h2>
+    <p>Verlauf (Datum, Score und Kurzliste der Findings je Domain) und Markierungen (akzeptiert, Fehlalarm) liegen im lokalen Speicher deines Browsers. Sie verlassen dein Gerät nicht. Der Speicher gilt technisch für alle Seiten unter derselben github.io-Adresse des Kontos. Mit «Verlauf löschen» entfernst du sie. Reports entstehen nur, wenn du sie exportierst.</p>
+
+    <h2>Lokaler Collector</h2>
+    <p>Das Skript läuft auf deinem Rechner und verbindet sich mit den geprüften Hosts: HTTPS auf Port 443 (inklusive Test, ob die alten Versionen TLS 1.0 und 1.1 noch angenommen werden), HTTP auf Port 80 und die MTA-STS-Richtlinie unter mta-sts.&lt;domain&gt;. Die geprüften Hosts sehen dabei deine IP-Adresse. Die Prüfsumme im Befehl schützt vor einer beim Download veränderten Datei, nicht vor einem manipulierten Repository, weil Skript und Prüfsumme aus derselben Quelle stammen. Die erzeugte Datei enthält Zertifikatsdaten, die bewerteten Security-Header sowie Cookie-Namen mit Attributen, aber keine Cookie-Werte. Sie wird nirgendwohin hochgeladen, sondern nur in deinem Browser gelesen.</p>
+
+    <h2>Nutzungshinweise</h2>
+    <ul>
+      <li>Die Ergebnisse sind eine automatisierte Aussensicht aus öffentlichen Quellen. Sie können veraltet, unvollständig oder falsch sein. Schwachstellen werden nur anhand von Versionsangaben vermutet und sind nicht verifiziert.</li>
+      <li>Die Note ist ein Indikator, kein Testat und keine Zusicherung. Vor Entscheidungen oder der Weitergabe an Dritte sind die Findings zu prüfen.</li>
+      <li>Reports über Dritte sind vertraulich zu behandeln und nicht zu veröffentlichen. Gefundene Schwächen sind dem Betroffenen oder dem BACS zu melden.</li>
+      <li>Aktive Tests (z. B. Port-Scans) fremder Systeme sind nur mit schriftlicher Erlaubnis des Eigentümers zulässig. Die Web-Version führt keine aktiven Tests durch.</li>
+      <li>Die Software wird ohne Gewähr bereitgestellt (MIT-Lizenz). Eine Haftung für Schäden aus der Nutzung oder aus Entscheidungen auf Basis der Ergebnisse ist ausgeschlossen, soweit gesetzlich zulässig.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

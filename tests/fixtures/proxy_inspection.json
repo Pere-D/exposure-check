@@ -1,0 +1,222 @@
+{
+ "collector": "exposure-check",
+ "version": "1.0.0",
+ "generated": "2030-01-01T09:00:00+00:00",
+ "platform": "powershell 5.1 / windows",
+ "trust_store": true,
+ "domain": "example.ch",
+ "hosts": [
+  "example.ch",
+  "www.example.ch",
+  "autodiscover.example.ch",
+  "portal.example.ch",
+  "files.example.ch"
+ ],
+ "tls": {
+  "example.ch": {
+   "host": "example.ch",
+   "port": 443,
+   "version": "TLSv1.2",
+   "verified": true,
+   "cert": {
+    "subject": "example.ch",
+    "issuer": "FG100FTK00000000",
+    "not_after": "2030-03-01T00:00:00+00:00",
+    "days_left": 20,
+    "sans": [
+     "example.ch",
+     "*.example.ch"
+    ],
+    "key_type": "EC",
+    "key_bits": 256,
+    "sig_hash": "sha256"
+   },
+   "protocols": {
+    "TLSv1.0": true,
+    "TLSv1.1": true,
+    "TLSv1.3": false
+   }
+  },
+  "www.example.ch": {
+   "host": "www.example.ch",
+   "port": 443,
+   "version": "TLSv1.2",
+   "verified": true,
+   "cert": {
+    "subject": "example.ch",
+    "issuer": "FG100FTK00000000",
+    "not_after": "2030-03-01T00:00:00+00:00",
+    "days_left": 20,
+    "sans": [
+     "example.ch",
+     "*.example.ch"
+    ],
+    "key_type": "EC",
+    "key_bits": 256,
+    "sig_hash": "sha256"
+   },
+   "protocols": {
+    "TLSv1.0": true,
+    "TLSv1.1": true,
+    "TLSv1.3": false
+   }
+  },
+  "portal.example.ch": {
+   "host": "portal.example.ch",
+   "port": 443,
+   "version": "TLSv1.3",
+   "verified": true,
+   "cert": {
+    "subject": "portal.example.ch",
+    "issuer": "FG100FTK00000000",
+    "not_after": "2030-03-01T00:00:00+00:00",
+    "days_left": 60,
+    "sans": [
+     "portal.example.ch"
+    ],
+    "key_type": "EC",
+    "key_bits": 256,
+    "sig_hash": "sha384"
+   },
+   "protocols": {
+    "TLSv1.0": false,
+    "TLSv1.1": false,
+    "TLSv1.3": true
+   }
+  },
+  "files.example.ch": {
+   "host": "files.example.ch",
+   "port": 443,
+   "version": "TLSv1.3",
+   "verified": true,
+   "cert": {
+    "subject": "files.example.ch",
+    "issuer": "FG100FTK00000000",
+    "not_after": "2030-03-01T00:00:00+00:00",
+    "days_left": 90,
+    "sans": [
+     "files.example.ch"
+    ],
+    "key_type": "RSA",
+    "key_bits": 2048,
+    "sig_hash": "sha256"
+   },
+   "protocols": {
+    "TLSv1.0": false,
+    "TLSv1.1": false,
+    "TLSv1.3": true
+   }
+  }
+ },
+ "web": {
+  "example.ch": {
+   "host": "example.ch",
+   "https": true,
+   "status": 200,
+   "final_url": "https://example.ch/",
+   "same_site": true,
+   "headers": {
+    "strict-transport-security": "max-age=31536000; includeSubDomains",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "x-frame-options": "SAMEORIGIN",
+    "x-content-type-options": "nosniff",
+    "content-type": "text/html; charset=utf-8",
+    "x-powered-by": "PHP/8.2.12",
+    "server": "nginx/1.24.0"
+   },
+   "cookies": [
+    "session=xxxxxxxx; path=/; secure; httponly; samesite=lax",
+    "Path=/; HttpOnly; Secure"
+   ],
+   "http": {
+    "status": 301,
+    "location": "https://example.ch/",
+    "redirects_https": true
+   },
+   "security_txt": false
+  },
+  "www.example.ch": {
+   "host": "www.example.ch",
+   "https": true,
+   "status": 200,
+   "final_url": "https://www.example.ch/",
+   "same_site": true,
+   "headers": {
+    "strict-transport-security": "max-age=31536000; includeSubDomains",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "x-frame-options": "SAMEORIGIN",
+    "x-content-type-options": "nosniff",
+    "content-type": "text/html; charset=utf-8",
+    "x-powered-by": "PHP/8.2.12",
+    "server": "nginx/1.24.0"
+   },
+   "cookies": [
+    "session=xxxxxxxx; path=/; secure; httponly; samesite=lax",
+    "Path=/; HttpOnly; Secure"
+   ],
+   "http": {
+    "status": 301,
+    "location": "https://www.example.ch/",
+    "redirects_https": true
+   },
+   "security_txt": false
+  },
+  "autodiscover.example.ch": {
+   "host": "autodiscover.example.ch",
+   "https": false,
+   "http": {
+    "status": 301,
+    "location": "https://autodiscover.example.ch/",
+    "redirects_https": true
+   }
+  },
+  "portal.example.ch": {
+   "host": "portal.example.ch",
+   "https": true,
+   "status": 200,
+   "final_url": "https://portal.example.ch/",
+   "same_site": true,
+   "headers": {
+    "content-security-policy": "default-src 'self'; frame-ancestors 'none'",
+    "referrer-policy": "no-referrer",
+    "strict-transport-security": "max-age=31536000",
+    "x-content-type-options": "nosniff",
+    "content-type": "text/html; charset=utf-8",
+    "x-powered-by": "Express"
+   },
+   "cookies": [],
+   "http": {
+    "status": 301,
+    "location": "https://portal.example.ch/",
+    "redirects_https": true
+   }
+  },
+  "files.example.ch": {
+   "host": "files.example.ch",
+   "https": true,
+   "status": 200,
+   "final_url": "https://files.example.ch/login",
+   "same_site": true,
+   "headers": {
+    "content-security-policy": "default-src 'none'; script-src 'self'; frame-ancestors 'self'",
+    "referrer-policy": "no-referrer",
+    "content-type": "text/html; charset=UTF-8",
+    "server": "Apache",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "SAMEORIGIN",
+    "x-powered-by": "PHP/8.3.1",
+    "strict-transport-security": "max-age=15552000"
+   },
+   "cookies": [
+    "lb_route=xxxxxxxx; Path=/; Secure",
+    "sid=xxxxxxxx; path=/; secure; HttpOnly; SameSite=Lax",
+    "__Host-token=xxxxxxxx; path=/; httponly;secure; expires=Fri, 31-Dec-2100 23:59:59 GMT; SameSite=strict"
+   ],
+   "http": {
+    "status": 301,
+    "location": "https://files.example.ch/",
+    "redirects_https": true
+   }
+  }
+ }
+}

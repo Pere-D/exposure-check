@@ -1,0 +1,7 @@
+# Scope für den aktiven Modus (nmap). Nur Ziele eintragen, für die eine
+# schriftliche Autorisierung des Eigentümers vorliegt.
+# Erlaubt: einzelne IPs und CIDR-Netze (max. 1024 Adressen gesamt).
+# Hostnamen sind nicht erlaubt: sonst bestimmt ein DNS-Eintrag das Scan-Ziel.
+
+# 192.0.2.10
+# 192.0.2.0/28

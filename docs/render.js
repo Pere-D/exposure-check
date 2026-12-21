@@ -1,0 +1,452 @@
+/* exposure-check Report-Renderer. Wird in der Weboberfläche und in exportierten HTML-Reports genutzt.
+ * Kein Inline-Style im erzeugten HTML (CSP ohne 'unsafe-inline'): Breiten werden nach dem Rendern per DOM gesetzt.
+ */
+(function (root) {
+  "use strict";
+
+  var GRADE_COLORS = { A: "#37e39b", B: "#a3e635", C: "#ffc83d", D: "#ff8a3d", F: "#ff4d6a" };
+  var MODE_LABELS = { browser: "Browser (passiv)", browser_local: "Browser + lokaler Collector", osint: "OSINT (passiv)",
+    standard: "Standard (nicht-invasiv)", active: "Aktiv (mit nmap)" };
+  var TRIAGE_LABELS = { accepted: "Akzeptiertes Risiko", false_positive: "Fehlalarm" };
+  var REF_ORDER = ["ikt", "csf", "iso", "iec"];
+
+  function esc(v) {
+    return String(v === null || v === undefined ? "" : v)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function cls(v) { return String(v || "").replace(/[^a-zA-Z0-9_-]/g, ""); }
+  function fmtDate(iso, short) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d)) return esc(iso);
+    return short ? d.toLocaleDateString("de-CH") :
+      d.toLocaleString("de-CH", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  }
+  function badge(sev, rules) { return '<span class="sev sev-' + cls(sev) + '">' + esc(rules.severity_labels[sev] || sev) + "</span>"; }
+  function okBadge() { return '<span class="sev sev-ok">OK</span>'; }
+  function naBadge(t) { return '<span class="sev sev-na">' + esc(t || "n/a") + "</span>"; }
+  function open(f) { return !f.triage; }
+
+  function ring(score, grade) {
+    var r = 52, c = 2 * Math.PI * r, pct = Math.max(0, Math.min(100, Number(score) || 0)) / 100;
+    var g = "g-" + cls(grade || "na"), ticks = 2 * Math.PI * 58 / 60;       // 60 Teilstriche wie auf einem Messinstrument
+    return '<svg class="ring" viewBox="0 0 120 120" role="img" aria-label="Note ' + esc(grade || "keine") + '">' +
+      '<circle cx="60" cy="60" r="58" class="ring-ticks" stroke-dasharray="1 ' + (ticks - 1).toFixed(3) + '" transform="rotate(-90 60 60)"/>' +
+      '<circle cx="60" cy="60" r="' + r + '" class="ring-bg"/>' +
+      '<circle cx="60" cy="60" r="' + r + '" class="ring-fg ' + g + '" stroke="currentColor" stroke-dasharray="' + (c * pct).toFixed(1) + " " + c.toFixed(1) + '" transform="rotate(-90 60 60)"/>' +
+      '<text x="60" y="60" class="ring-grade ' + g + '" fill="currentColor">' + esc(grade || "?") + "</text>" +
+      '<text x="60" y="82" class="ring-score">' + (grade ? esc(score) + " / 100" : "keine Daten") + "</text></svg>";
+  }
+  function spark(trend) {
+    if (!trend || trend.length < 2) return "";
+    var w = 120, h = 28, n = trend.length;
+    var pts = trend.map(function (v, i) { return (i * (w - 4) / (n - 1) + 2).toFixed(1) + "," + (h - 2 - (Math.max(0, Math.min(100, v)) / 100) * (h - 4)).toFixed(1); }).join(" ");
+    return '<svg class="spark" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Verlauf der letzten ' + n + ' Prüfungen"><polyline class="spark-line" points="' + pts + '"/></svg>';
+  }
+  function worst(findings, prefixes, rules) {
+    var order = rules.severity_order, best = null;
+    findings.forEach(function (f) {
+      if (open(f) && prefixes.some(function (p) { return f.id === p || f.id.indexOf(p) === 0; })) {
+        if (best === null || order.indexOf(f.severity) < order.indexOf(best)) best = f.severity;
+      }
+    });
+    return best;
+  }
+  function section(id, title, body, isOpen) {
+    return '<details class="card section" id="' + id + '"' + (isOpen ? " open" : "") + "><summary><h2>" + esc(title) + "</h2></summary>" + body + "</details>";
+  }
+  function table(head, rows) {
+    return '<div class="tbl-wrap"><table><thead><tr>' + head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" + rows + "</tbody></table></div>";
+  }
+  function refsText(f, rules, sep) {
+    var labels = (rules.refs || {}).labels || {};
+    return REF_ORDER.filter(function (k) { return (f.refs && f.refs[k] || []).length; })
+      .map(function (k) { return (labels[k] || k) + ": " + f.refs[k].join(", "); }).join(sep || " · ");
+  }
+  function effortLabel(f, rules) { return ((rules.effort || {}).labels || {})[f.effort] || f.effort || ""; }
+  function slaLabel(f) { var d = Number(f.sla_days); return d > 0 ? d + (d === 1 ? " Tag" : " Tage") : ""; }
+  function actionable(r) {
+    return r.findings.filter(function (f) { return open(f) && f.severity !== "info" && f.id !== "shared_infra"; });
+  }
+
+  // ------------------------------------------------------------ Kopf und Management-Zusammenfassung
+  function renderHeader(r, rules, opts) {
+    var m = r.meta, s = r.score, cov = s.coverage || {};
+    var notes = "";
+    if (s.preliminary) {
+      notes += '<p class="warn"><b>Vorläufige Note:</b> ' + esc(cov.checked) + " von " + esc(cov.total) + " Kategorien geprüft" +
+        (cov.ips_total ? ", Shodan-Daten für " + esc(cov.ips_data) + " von " + esc(cov.ips_total) + " eigenen IP-Adressen" : "") + (cov.ips_third ? ", " + (cov.ips_third === 1 ? "1 Adresse eines Anbieters" : esc(cov.ips_third) + " Adressen von Anbietern") + " nicht bewertet" : "") +
+        ". Nicht geprüfte Kategorien fliessen nicht in die Note ein.</p>";
+    }
+    if (s.capped_by) {
+      notes += '<p class="muted small">Gesamtnote begrenzt: ' + esc({ exposed: "Kritische Dienste (Fernzugriff, Datenbank oder OT) sind offen erreichbar, das ergibt höchstens F.",
+        kev: "Solange eine aktiv ausgenutzte Schwachstelle (KEV) nicht ausgeschlossen ist, ist höchstens C möglich.",
+        critical: "Bei kritischen Findings ist höchstens D möglich.", high: "Bei hohen Findings ist höchstens B möglich." }[s.capped_by] || "") + "</p>";
+    }
+    var icpt = r.findings.filter(function (f) { return f.id === "tls_interception"; })[0];
+    if (icpt) {
+      notes += '<p class="warn">SSL-Inspection erkannt (' + esc(icpt.assets[0].evidence) + ", " + icpt.assets.length +
+        " Hosts). Diese TLS-Werte zeigen den Proxy und werden nicht bewertet. Collector ausserhalb des Firmennetzes ohne VPN erneut ausführen, z. B. über einen Handy-Hotspot.</p>";
+    }
+    if (s.triaged) notes += '<p class="muted small">' + esc(s.triaged) + (s.triaged === 1 ? " Finding" : " Findings") + " als akzeptiert oder Fehlalarm markiert und nicht bewertet.</p>";
+    var counts = rules.severity_order.map(function (sev) {
+      return '<button type="button" class="count count-' + sev + '" data-filter="' + sev + '"><b>' + esc(s.counts[sev] || 0) + "</b> " + esc(rules.severity_labels[sev]) + "</button>";
+    }).join("");
+    var cats = Object.keys(s.categories).map(function (k) {
+      var c = s.categories[k];
+      if (c.score === null) {
+        return '<div class="cat cat-na"><div class="cat-top"><span>' + esc(c.label) + '</span><span class="muted">nicht geprüft</span></div><div class="bar"><span data-w="0"></span></div></div>';
+      }
+      return '<div class="cat"><div class="cat-top"><span>' + esc(c.label) + '</span><span><b class="g-' + cls(c.grade) + '">' + esc(c.grade) + "</b> " + esc(c.score) +
+        '</span></div><div class="bar"><span class="bg-' + cls(c.grade) + '" data-w="' + esc(c.score) + '"></span></div></div>';
+    }).join("");
+    return '<section class="card hero"><div class="hero-left">' + ring(s.overall, s.grade) + spark(opts.trend) + "</div>" +
+      '<div class="hero-main"><p class="eyebrow">Externer Exposure-Report' + (s.preliminary ? " · vorläufig" : "") + "</p><h1>" + esc(m.domain) + "</h1>" +
+      '<p class="muted">' + fmtDate(m.finished || m.started) + " · Modus: " + esc(MODE_LABELS[m.mode] || m.mode) +
+      " · " + (r.hosts || []).length + " Hosts · " + Object.keys(r.ips || {}).length + " IPs</p>" + notes +
+      '<div class="counts">' + counts + "</div></div>" + '<div class="hero-cats">' + cats + "</div></section>";
+  }
+
+  function renderSummary(r, rules, opts) {
+    var s = r.score, act = actionable(r);
+    var top = act.slice(0, 3).map(function (f) {
+      return "<li><b>" + esc(f.title) + "</b> (" + esc(rules.severity_labels[f.severity]) + ", " + f.assets.length + " betroffen). " + esc(f.recommendation) + "</li>";
+    }).join("");
+    var quick = act.filter(function (f) { return f.effort === "S"; }).slice(0, 3)
+      .map(function (f) { return "<li>" + esc(f.title) + ": " + esc(f.recommendation) + "</li>"; }).join("");
+    var unchecked = Object.keys(s.categories).filter(function (k) { return s.categories[k].score === null; })
+      .map(function (k) { return s.categories[k].label; });
+    var html = '<section class="card summary"><h2>Zusammenfassung für das Management</h2>';
+    html += "<p>" + (s.grade ? "<b>Note " + esc(s.grade) + " (" + esc(s.overall) + " von 100):</b> " + esc((rules.grade_text || {})[s.grade] || "")
+      : "<b>Keine Note:</b> Zu wenige Kategorien sind prüfbar (mindestens drei von fünf). Die einzelnen Ergebnisse unten gelten trotzdem.") +
+      (s.grade && s.preliminary ? " <b>Die Note ist vorläufig</b>, weil nicht alle Kategorien geprüft wurden." : "") +
+      " Bewertet wird nur, was von aussen ohne Zugangsdaten sichtbar ist.</p>";
+    html += top ? "<h3>Grösste Risiken</h3><ol>" + top + "</ol>" : "<p>Es wurden keine bewerteten Schwächen gefunden.</p>";
+    if (quick) html += "<h3>Schnell umsetzbar</h3><ul>" + quick + "</ul>";
+    if (unchecked.length) html += '<p class="muted small">Nicht geprüft: ' + esc(unchecked.join(", ")) + ".</p>";
+    var d = opts.diff;
+    if (d) {
+      html += '<div class="diff"><h3>Veränderung seit ' + fmtDate(d.since, true) + "</h3><p>Score " +
+        (d.delta === null || d.delta === undefined ? "nicht vergleichbar" : d.delta > 0 ? '<span class="ok">+' + esc(d.delta) + "</span>" : d.delta < 0 ? '<span class="bad">' + esc(d.delta) + "</span>" : "unverändert") +
+        " · " + d.added.length + " neu · " + d.resolved.length + " behoben" + ((d.unknown || []).length ? " · " + d.unknown.length + " diesmal nicht prüfbar" : "") + "</p>" +
+        ((d.unknown || []).length ? '<p class="small"><b>Nicht prüfbar (nicht behoben):</b> ' + esc(d.unknown.slice(0, 8).join("; ")) + (d.unknown.length > 8 ? " …" : "") + "</p>" : "") +
+        (d.added.length ? '<p class="small"><b>Neu:</b> ' + esc(d.added.slice(0, 8).join("; ")) + (d.added.length > 8 ? " …" : "") + "</p>" : "") +
+        (d.resolved.length ? '<p class="small"><b>Behoben:</b> ' + esc(d.resolved.slice(0, 8).join("; ")) + (d.resolved.length > 8 ? " …" : "") + "</p>" : "") + "</div>";
+    }
+    return html + "</section>";
+  }
+
+  function renderLimits(r) {
+    return '<section class="card limits"><h2>Grenzen dieser Prüfung</h2><ul>' +
+      "<li>Geprüft werden nur Systeme, die über DNS-Namen dieser einen Domain auffindbar sind. Weitere Domains, IP-Bereiche ohne DNS-Eintrag (z. B. Firewalls, VPN- oder OT-Gateways) und IPv6 fehlen, sofern sie nicht manuell ergänzt wurden. «Kein Finding» heisst nicht «kein Risiko».</li>" +
+      "<li>Offene Ports und mögliche Schwachstellen stammen aus Shodan-Scans, die Tage bis Wochen alt sein können. Schwachstellen werden nur anhand von Versionsangaben zugeordnet und sind nicht verifiziert.</li>" +
+      "<li>Nicht enthalten: Datenlecks und gestohlene Zugangsdaten, Reputation in sozialen Medien, interne Sicherheit, Organisation und Prozesse.</li>" +
+      "<li>Die Note ist ein automatisch berechneter Indikator, kein Testat. Vor der Weitergabe an Dritte die Findings prüfen und Fehlalarme markieren.</li></ul></section>";
+  }
+
+  // ------------------------------------------------------------ Findings und Massnahmenplan
+  function renderFindings(r, rules, opts) {
+    if (!r.findings.length) return section("findings", "Findings", '<p class="muted">Keine Findings.</p>', true);
+    var cats = rules.categories;
+    var items = r.findings.map(function (f) {
+      var rows = f.assets.map(function (a) { return "<tr><td class='mono'>" + esc(a.asset) + "</td><td>" + esc(a.evidence) + "</td></tr>"; }).join("");
+      var refs = refsText(f, rules);
+      var triage;
+      if (opts.onTriage) {
+        triage = '<div class="triage"><label>Status <select data-triage="' + esc(f.id) + '">' +
+          [["", "Offen"], ["accepted", TRIAGE_LABELS.accepted], ["false_positive", TRIAGE_LABELS.false_positive]].map(function (o) {
+            return '<option value="' + o[0] + '"' + ((f.triage || "") === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
+          }).join("") + '</select></label><input type="text" maxlength="200" placeholder="Begründung (optional)" data-note="' + esc(f.id) + '" value="' + esc(f.note || "") + '"></div>';
+      } else {
+        triage = f.triage ? '<p class="small"><b>Status:</b> ' + esc(TRIAGE_LABELS[f.triage] || f.triage) + (f.note ? ". " + esc(f.note) : "") + "</p>" : "";
+      }
+      return '<details class="finding' + (f.triage ? " triaged" : "") + '" data-sev="' + cls(f.severity) + '"><summary>' + badge(f.severity, rules) +
+        '<span class="f-title">' + esc(f.title) + (f.triage ? ' <span class="tag">' + esc(TRIAGE_LABELS[f.triage] || f.triage) + "</span>" : "") +
+        '</span><span class="f-meta">' + esc((cats[f.category] || {}).label || f.category) + " · " + f.assets.length + " betroffen</span></summary>" +
+        '<div class="f-body"><p>' + esc(f.description) + '</p><p class="reco"><b>Empfehlung:</b> ' + esc(f.recommendation) + "</p>" +
+        '<p class="small muted">Aufwand: ' + esc(effortLabel(f, rules)) + (slaLabel(f) ? " · Empfohlene Frist: " + esc(slaLabel(f)) : "") +
+        (refs ? "<br>Bezug: " + esc(refs) : "") + "</p>" + triage + table(["Asset", "Nachweis"], rows) + "</div></details>";
+    }).join("");
+    var filters = '<div class="filters"><button type="button" class="chip active" data-filter="all">Alle</button>' +
+      rules.severity_order.map(function (sev) { return '<button type="button" class="chip" data-filter="' + sev + '">' + esc(rules.severity_labels[sev]) + "</button>"; }).join("") +
+      '<button type="button" class="chip" data-expand="1">Alle aufklappen</button></div>';
+    return section("findings", "Findings (" + r.findings.length + ")", filters + '<div class="findings">' + items + "</div>", true);
+  }
+
+  function renderPlan(r, rules) {
+    var act = actionable(r);
+    if (!act.length) return "";
+    var rows = act.map(function (f, i) {
+      return "<tr><td>" + (i + 1) + "</td><td>" + badge(f.severity, rules) + "</td><td><b>" + esc(f.title) + "</b><div class='small'>" + esc(f.recommendation) +
+        "</div></td><td>" + f.assets.length + "</td><td>" + esc(effortLabel(f, rules)) + "</td><td>" + esc(slaLabel(f)) + "</td><td class='small'>" + esc(refsText(f, rules, "; ")) + "</td></tr>";
+    }).join("");
+    return section("plan", "Massnahmenplan (" + act.length + ")", table(["#", "Priorität", "Massnahme", "Assets", "Aufwand", "Frist", "Bezug"], rows) +
+      "<p class='small muted'>Fristen sind Richtwerte ab Kenntnis. Die Zuordnung zu Standards dient der Orientierung und ersetzt keine Prüfung gegen den Standard.</p>", false);
+  }
+
+  // ------------------------------------------------------------ DNS & Mail
+  function renderMail(r, rules) {
+    var mail = r.mail;
+    if (!mail) return "";
+    var f = r.findings, errs = mail.errors || [];
+    function row(name, key, prefixes, detail) {
+      var w = worst(f, prefixes, rules);
+      var st = errs.indexOf(key) >= 0 ? naBadge("nicht prüfbar") : (w ? badge(w, rules) : okBadge());
+      return "<tr><td>" + esc(name) + "</td><td>" + st + "</td><td class='mono wrap'>" + detail + "</td></tr>";
+    }
+    var hasMx = (mail.mx || []).length && !mail.null_mx;
+    var dm = mail.dmarc || {}, keys = (mail.dkim && mail.dkim.keys) || [];
+    var rows = [
+      "<tr><td>MX</td><td>" + (errs.indexOf("mx") >= 0 ? naBadge("nicht prüfbar") : hasMx ? okBadge() : naBadge("kein Mail")) + "</td><td class='mono wrap'>" + esc((mail.mx || []).join(", ") || "keine MX-Records") + "</td></tr>",
+      row("SPF", "spf", ["spf_"], esc((mail.spf && mail.spf.records || []).join(" | ") || "fehlt") + (mail.spf && mail.spf.lookups ? " <span class='muted'>(" + esc(mail.spf.lookups) + " Lookups)</span>" : "")),
+      row("DMARC", "dmarc", ["dmarc_"], esc((dm.records || []).join(" | ") || "fehlt") + (dm.inherited_from ? " <span class='muted'>(geerbt von " + esc(dm.inherited_from) + ")</span>" : "")),
+      hasMx ? row("DKIM", "dkim", ["dkim_"], esc(keys.length ? keys.map(function (k) { return k.selector + (k.type === "ed25519" ? " (Ed25519)" : k.bits ? " (" + k.bits + " Bit)" : ""); }).join(", ") : "unter gängigen Selektoren nicht gefunden")) : "",
+      hasMx ? row("MTA-STS", "mta_sts", ["mta_sts"], esc(mail.mta_sts && mail.mta_sts.txt ? mail.mta_sts.txt + (mail.mta_sts.mode ? " (mode: " + mail.mta_sts.mode + ")" : "") : "fehlt")) : "",
+      hasMx ? row("TLS-RPT", "tlsrpt", ["tlsrpt"], esc(mail.tlsrpt || "fehlt")) : "",
+      row("CAA", "caa", ["caa_"], esc((mail.caa || []).join(" | ") || "fehlt")),
+      "<tr><td>DNSSEC</td><td>" + (mail.dnssec === null || mail.dnssec === undefined ? naBadge("nicht prüfbar") : (mail.dnssec ? okBadge() : badge(worst(f, ["dnssec_"], rules) || "low", rules))) + "</td><td>" + (mail.dnssec ? "DS-Record vorhanden" : mail.dnssec === false ? "kein DS-Record" : "") + "</td></tr>",
+      row("Nameserver", "ns", ["ns_single"], esc((mail.ns || []).join(", ")))
+    ].join("");
+    return section("mail", "DNS & E-Mail-Sicherheit", table(["Prüfung", "Status", "Detail"], rows), false);
+  }
+
+  // ------------------------------------------------------------ Assets, Hosting, Drittanbieter, ähnliche Domains
+  function renderAssets(r, rules) {
+    var hosts = r.hosts || [], ipHosts = {};
+    hosts.forEach(function (h) { (h.ips || []).forEach(function (ip) { (ipHosts[ip] = ipHosts[ip] || []).push(h.name); }); });
+    var hostRows = hosts.map(function (h) {
+      return "<tr><td class='mono'>" + esc(h.name) + "</td><td class='mono'>" + esc((h.ips || []).join(", ")) + "</td><td>" +
+        esc(h.provider || "") + (h.cname && h.cname.length ? "<div class='muted small mono'>" + esc(h.cname.join(" → ")) + "</div>" : "") +
+        "</td><td class='small'>" + esc((h.sources || []).join(", ")) + "</td></tr>";
+    }).join("");
+    var cves = r.cves || {}, active = (r.active && r.active.hosts) || {};
+    var ips = Object.keys(r.ips || {});
+    Object.keys(active).forEach(function (ip) { if (ips.indexOf(ip) < 0) ips.push(ip); });
+    ips.sort();
+    var ipRows = ips.map(function (ip) {
+      var rec = (r.ips || {})[ip] || { ports: [], tags: [], vulns: [] };
+      var ports = (rec.ports || []).slice();
+      (active[ip] || []).forEach(function (s) { if (ports.indexOf(s.port) < 0) ports.push(s.port); });
+      ports.sort(function (a, b) { return a - b; });
+      var portHtml = ports.map(function (p) {
+        var pr = rules.ports[String(p)];
+        return '<span class="port ' + (pr ? "p-" + cls(pr.severity) : "p-unknown") + '" title="' + esc(pr ? pr.service : "unbekannt") + '">' + esc(p) + "</span>";
+      }).join(" ");
+      var kev = (rec.vulns || []).filter(function (c) { return cves[c] && cves[c].kev; }).length;
+      var vulnTxt = (rec.vulns || []).length ? (esc(rec.vulns.length) + (kev ? ' <span class="sev sev-high">' + kev + " KEV</span>" : "")) : "";
+      var names = ipHosts[ip] || rec.hostnames || [], a = rec.asn;
+      var flags = [rec.cdn ? "CDN, nicht bewertet" : "", !rec.cdn && rec.shared ? "geteilte IP, nicht bewertet" : "", rec.manual ? "manuell ergänzt" : "", rec.blocklisted ? "auf Blockliste" : ""].filter(Boolean);
+      return "<tr" + (rec.cdn ? " class='cdn'" : "") + "><td class='mono'>" + esc(ip) + (flags.length ? "<div class='small muted'>" + esc(flags.join(", ")) + "</div>" : "") +
+        "</td><td class='small mono'>" + esc(names.slice(0, 4).join(", ")) + (names.length > 4 ? " +" + (names.length - 4) : "") +
+        "</td><td class='small'>" + (a ? esc(a.name || "AS" + a.asn) + "<div class='muted'>AS" + esc(a.asn) + " · " + esc(a.cc) + "</div>" : "") +
+        "</td><td>" + (portHtml || "<span class='muted'>" + (rec.source === "Fehler" ? "Abfrage fehlgeschlagen" : "keine Daten") + "</span>") + "</td><td class='small'>" +
+        esc((rec.tags || []).join(", ")) + "</td><td>" + vulnTxt + "</td></tr>";
+    }).join("");
+    var dang = (r.dangling || []).map(function (d) {
+      return "<tr><td class='mono'>" + esc(d.name) + "</td><td class='mono'>" + esc(d.cname) + "</td><td>" + esc(d.provider || "") + "</td><td>" + (d.takeover ? "<span class='bad'>Takeover möglich</span>" : "verwaist") + "</td></tr>";
+    }).join("");
+    var body = "<h3>Hosts (" + hosts.length + ")</h3>" + table(["Host", "IPv4", "Anbieter / CNAME", "Quelle"], hostRows) +
+      "<h3>IP-Adressen (" + ips.length + ")</h3>" + table(["IP", "Hosts", "Netzbetreiber", "Offene Ports", "Tags", "CVEs"], ipRows) +
+      "<p class='small muted'>Portfarben: rot kritisch, orange hoch, gelb mittel, blau tief, grau erwartet oder unbekannt.</p>" +
+      (dang ? "<h3>Verwaiste DNS-Einträge (" + r.dangling.length + ")</h3>" + table(["Name", "CNAME-Ziel", "Anbieter", "Bewertung"], dang) : "");
+    return section("assets", "Asset-Inventar", body, false);
+  }
+
+  function renderVendors(r) {
+    var v = r.vendors || [], groups = {};
+    Object.keys(r.ips || {}).forEach(function (ip) {
+      var a = r.ips[ip].asn;
+      if (!a) return;
+      var k = (a.name || "AS" + a.asn) + "|" + a.cc;
+      (groups[k] = groups[k] || { name: a.name || "AS" + a.asn, cc: a.cc, asn: a.asn, n: 0 }).n++;
+    });
+    var g = Object.keys(groups).map(function (k) { return groups[k]; }).sort(function (a, b) { return b.n - a.n; });
+    if (!v.length && !g.length) return "";
+    var total = g.reduce(function (s, x) { return s + x.n; }, 0), cc = {};
+    g.forEach(function (x) { cc[x.cc] = (cc[x.cc] || 0) + x.n; });
+    var ccTxt = Object.keys(cc).sort(function (a, b) { return cc[b] - cc[a]; }).map(function (c) { return c + " " + cc[c]; }).join(" · ");
+    var body = "";
+    if (g.length) {
+      body += "<h3>Hosting und Netzbetreiber</h3>" + table(["Netzbetreiber", "AS", "Land des Netzes", "IP-Adressen", "Anteil"], g.map(function (x) {
+        return "<tr><td>" + esc(x.name) + "</td><td>AS" + esc(x.asn) + "</td><td>" + esc(x.cc) + "</td><td>" + x.n + "</td><td>" + Math.round(100 * x.n / total) + " %</td></tr>";
+      }).join("")) + "<p class='small muted'>Länder: " + esc(ccTxt) + ". Das Land bezeichnet die Registrierung des IP-Netzes, nicht den tatsächlichen Serverstandort.</p>";
+    }
+    if (v.length) {
+      body += "<h3>Erkannte Drittanbieter (" + v.length + ")</h3>" + table(["Anbieter", "Bereich", "Nachweis"], v.map(function (x) {
+        return "<tr><td>" + esc(x.name) + "</td><td>" + esc(x.category) + "</td><td class='small mono wrap'>" + esc((x.evidence || []).join("; ")) + "</td></tr>";
+      }).join("")) + "<p class='small muted'>Aus öffentlichen DNS-Einträgen abgeleitet (MX, SPF, Nameserver, Verifikations-Einträge, CNAME). Zeigt Abhängigkeiten von Unterlieferanten und wird nicht bewertet.</p>";
+    }
+    return section("vendors", "Hosting & Drittanbieter", body, false);
+  }
+
+  function renderLookalikes(r) {
+    var la = r.lookalikes;
+    if (!la) return "";
+    var rows = (la.found || []).map(function (x) {
+      return "<tr><td class='mono'>" + esc(x.domain) + "</td><td>" + (x.mx ? "<span class='bad'>ja</span>" : "nein") + "</td><td class='mono small'>" + esc((x.ips || []).join(", ")) +
+        "</td><td>" + (x.same_ns ? "<span class='ok'>identische Nameserver, evtl. eigene Domain</span>" : "manuell prüfen") + "</td></tr>";
+    }).join("");
+    return section("lookalikes", "Ähnliche Domains (" + (la.found || []).length + " von " + esc(la.checked) + " Varianten registriert)",
+      (rows ? table(["Domain", "Mailserver", "IP", "Einschätzung"], rows) : "<p class='muted'>Keine der geprüften Varianten ist registriert.</p>") +
+      "<p class='small muted'>Geprüft werden Tippfehler-Varianten, ähnliche Zeichen und andere Endungen. Eine registrierte Domain ist nicht automatisch bösartig.</p>", false);
+  }
+
+  // ------------------------------------------------------------ TLS & Web
+  function renderTls(r) {
+    var tls = r.tls || {}, web = r.web || {}, proxied = {};
+    r.findings.forEach(function (f) { if (f.id === "tls_interception") f.assets.forEach(function (a) { proxied[a.asset] = true; }); });
+    var hosts = Object.keys(tls).sort();
+    if (!hosts.length && !Object.keys(web).length) return "";
+    function yn(v, good) {
+      if (v === null || v === undefined) return "<span class='muted'>?</span>";
+      return "<span class='" + (v === good ? "ok" : "bad") + "'>" + (v ? "ja" : "nein") + "</span>";
+    }
+    var rows = hosts.map(function (h) {
+      var t = tls[h], c = t.cert || {}, p = t.protocols || {};
+      var valid = proxied[h] ? "<span class='muted'>Proxy (SSL-Inspection)</span>" :
+        t.verified === true ? "<span class='ok'>gültig</span>" : t.verified === false ? "<span class='bad'>" + esc(t.verify_error || "ungültig") + "</span>" : "<span class='muted'>?</span>";
+      var days = c.days_left !== undefined && c.days_left !== null ? (c.days_left < 30 ? "<span class='bad'>" + esc(c.days_left) + " Tage</span>" : esc(c.days_left) + " Tage") : "";
+      return "<tr><td class='mono'>" + esc(h) + "</td><td>" + esc(t.version || "") + "</td><td>" + valid + "</td><td class='small'>" + esc(c.issuer || "") +
+        "</td><td>" + days + "</td><td class='small'>" + esc((c.key_type || "") + " " + (c.key_bits || "")) + "</td>" +
+        (proxied[h] ? "<td class='muted' colspan='3'>nicht aussagekräftig</td></tr>" :
+        "<td>" + yn(p["TLSv1.0"], false) + "</td><td>" + yn(p["TLSv1.1"], false) + "</td><td>" + yn(p["TLSv1.3"], true) + "</td></tr>");
+    }).join("");
+    var hdr = ["strict-transport-security", "content-security-policy", "x-frame-options", "x-content-type-options", "referrer-policy"];
+    var webRows = Object.keys(web).sort().map(function (h) {
+      var w = web[h], hd = w.headers || {};
+      var redir = w.http ? (w.http.redirects_https ? "<span class='ok'>ja</span>" : "<span class='bad'>nein (" + esc(w.http.status) + ")</span>") : "<span class='muted'>kein HTTP</span>";
+      var cells = hdr.map(function (k) {
+        if (!w.https || !w.same_site) return "<td class='muted'>-</td>";
+        var ok = k === "x-frame-options" ? (hd[k] || (hd["content-security-policy"] || "").toLowerCase().indexOf("frame-ancestors") >= 0) : hd[k];
+        return "<td>" + (ok ? "<span class='ok'>✓</span>" : "<span class='bad'>✗</span>") + "</td>";
+      }).join("");
+      return "<tr><td class='mono'>" + esc(h) + "</td><td>" + (w.https ? esc(w.status) : "<span class='bad'>kein HTTPS</span>") +
+        (w.https && !w.same_site ? "<div class='small muted'>leitet weiter auf " + esc(w.final_url) + "</div>" : "") + "</td><td>" + redir + "</td>" + cells +
+        "<td class='small mono'>" + esc(hd.server || "") + "</td></tr>";
+    }).join("");
+    var body = (rows ? "<h3>TLS</h3>" + table(["Host", "Protokoll", "Zertifikat", "Aussteller", "Gültig noch", "Schlüssel", "TLS 1.0", "TLS 1.1", "TLS 1.3"], rows) : "") +
+      (webRows ? "<h3>HTTP</h3>" + table(["Host", "HTTPS", "HTTP→HTTPS", "HSTS", "CSP", "XFO", "XCTO", "Referrer", "Server"], webRows) : "");
+    return section("tlsweb", "TLS & Web", body, false);
+  }
+
+  function renderMethod(r, rules) {
+    var m = r.meta;
+    var src = Object.keys(m.sources || {}).map(function (k) {
+      var v = String(m.sources[k]);
+      return "<tr><td>" + esc(k) + "</td><td class='" + (/^ok/.test(v) ? "ok" : "bad") + "'>" + esc(v) + "</td></tr>";
+    }).join("");
+    var notes = (m.notes || []).map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("");
+    var glossary = Object.keys(rules.glossary || {}).map(function (k) { return "<tr><td><b>" + esc(k) + "</b></td><td>" + esc(rules.glossary[k]) + "</td></tr>"; }).join("");
+    var body = table(["Quelle", "Status"], src) + (notes ? "<h3>Hinweise</h3><ul>" + notes + "</ul>" : "") +
+      "<h3>Methodik</h3><p class='small'>Hosts stammen aus Certificate-Transparency-Logs, gängigen Subdomain-Namen und MX-Records. " +
+      "Offene Ports, Tags und mögliche CVEs stammen aus Shodan (InternetDB oder Host-API). KEV, EPSS und CVSS stammen aus dem CISA-KEV-Katalog, von FIRST und aus der offiziellen CVE-Liste. " +
+      "IPs von CDNs, geteilte Hosting-IPs und IPs von SaaS-Anbietern werden aufgeführt, aber nicht bewertet. TLS und HTTP werden mit normalen Client-Verbindungen geprüft. " +
+      "Score je Kategorie: 100 × e^(−Punkte/100). Punkte je Finding nach Schweregrad (kritisch 40, hoch 20, mittel 8, tief 3), gewichtet mit dem Anteil betroffener Systeme (Faktor 0.5 bis 1.5), damit grosse und kleine Organisationen vergleichbar bleiben. " +
+      "Gesamtnote: gewichteter Mittelwert der geprüften Kategorien. Kritische und hohe Findings werden nie abgeschwächt (Faktor mindestens 1). Eine Note gibt es erst ab drei geprüften Kategorien. " +
+      "Obergrenzen für bestätigte Findings: hoch höchstens B, kritisch höchstens D, offen erreichbarer Fernzugriff, Datenbanken oder OT-Protokolle höchstens F. " +
+      "Nicht verifizierte Findings (vermutete Schwachstellen, möglicher Subdomain-Takeover, Blocklisten-Eintrag) lösen diese Obergrenzen nicht aus. Ausnahme: eine mögliche KEV-Schwachstelle begrenzt die Note auf C.</p>" +
+      (glossary ? "<h3>Begriffe</h3>" + table(["Begriff", "Bedeutung"], glossary) : "") +
+      "<p class='small muted'>Erstellt mit exposure-check " + esc(m.version || "") + ". Automatisierte Aussensicht, kein Penetrationstest. Vertraulich behandeln.</p>";
+    return section("method", "Quellen, Methodik & Begriffe", body, false);
+  }
+
+  // ------------------------------------------------------------ Verdrahtung
+  function wire(el) {
+    el.addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-filter],[data-expand]");
+      if (!b || !el.contains(b)) return;
+      if (b.hasAttribute("data-expand")) {
+        var op = b.getAttribute("data-expand") === "1";
+        el.querySelectorAll(".finding").forEach(function (d) { if (d.style.display !== "none") d.open = op; });
+        b.setAttribute("data-expand", op ? "0" : "1");
+        b.textContent = op ? "Alle zuklappen" : "Alle aufklappen";
+        return;
+      }
+      var f = b.getAttribute("data-filter");
+      el.querySelectorAll(".filters .chip[data-filter]").forEach(function (c) { c.classList.toggle("active", c.getAttribute("data-filter") === f); });
+      el.querySelectorAll(".finding").forEach(function (d) { d.style.display = f === "all" || d.getAttribute("data-sev") === f ? "" : "none"; });
+      var sec = el.querySelector("#findings");
+      if (sec) { sec.open = true; if (b.classList.contains("count")) sec.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    });
+    el.addEventListener("change", function (ev) {
+      var t = ev.target, o = el.__ecOpts || {};
+      var id = t.getAttribute && (t.getAttribute("data-triage") || t.getAttribute("data-note"));
+      if (!id || !o.onTriage) return;
+      var sel = el.querySelector('select[data-triage="' + id + '"]'), note = el.querySelector('input[data-note="' + id + '"]');
+      o.onTriage(id, sel ? sel.value : "", note ? note.value : "");
+    });
+  }
+
+  function render(result, rules, el, opts) {
+    opts = opts || {};
+    var openIds = {};
+    el.querySelectorAll("details.finding[open] select[data-triage]").forEach(function (s) { openIds[s.getAttribute("data-triage")] = true; });
+    el.__ecOpts = opts;
+    el.innerHTML = renderHeader(result, rules, opts) + renderSummary(result, rules, opts) + renderFindings(result, rules, opts) +
+      renderPlan(result, rules) + renderMail(result, rules) + renderAssets(result, rules) + renderVendors(result) + renderLookalikes(result) +
+      renderTls(result) + renderLimits(result) + renderMethod(result, rules);
+    el.querySelectorAll("[data-w]").forEach(function (s) { s.style.width = s.getAttribute("data-w") + "%"; });
+    Object.keys(openIds).forEach(function (id) {
+      var s = el.querySelector('select[data-triage="' + id + '"]');
+      if (s) s.closest("details").open = true;
+    });
+    if (!el.__ecWired) { wire(el); el.__ecWired = true; }
+    if (!root.__ecPrint && root.addEventListener) {
+      root.__ecPrint = true;
+      root.addEventListener("beforeprint", function () {
+        document.querySelectorAll("details").forEach(function (d) { d.open = true; });
+        document.querySelectorAll(".finding").forEach(function (d) { d.style.display = ""; });
+      });
+    }
+  }
+
+  // ------------------------------------------------------------ Exporte (CSV, Markdown)
+  function csvCell(v) {
+    v = String(v === null || v === undefined ? "" : v);
+    if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;            // keine Formelausführung in Excel
+    return '"' + v.replace(/"/g, '""') + '"';
+  }
+  function toCsv(result, rules) {
+    var head = ["Domain", "Schweregrad", "Kategorie", "Finding", "Asset", "Nachweis", "Empfehlung", "Aufwand", "Frist", "Status", "Begründung", "Verifiziert", "Bezug"];
+    var lines = [head.map(csvCell).join(";")];
+    result.findings.forEach(function (f) {
+      f.assets.forEach(function (a) {
+        lines.push([result.meta.domain, rules.severity_labels[f.severity], (rules.categories[f.category] || {}).label, f.title, a.asset, a.evidence,
+          f.recommendation, effortLabel(f, rules), slaLabel(f), f.triage ? TRIAGE_LABELS[f.triage] : "Offen", f.note || "",
+          f.confirmed === false ? "nein" : "ja", refsText(f, rules, "; ")].map(csvCell).join(";"));
+      });
+    });
+    return "\ufeff" + lines.join("\r\n") + "\r\n";
+  }
+  function md(v) { return String(v === null || v === undefined ? "" : v).replace(/[\r\n]+/g, " ").replace(/[\\<>*_`\[\]#|]/g, "\\$&").slice(0, 300); }
+  function toMarkdown(result, rules) {
+    var s = result.score, m = result.meta, all = actionable(result), out = [];
+    var act = all.filter(function (f) { return f.severity !== "low"; });
+    function due(f) {
+      var d = Number(f.sla_days);
+      if (!(d > 0)) return "";
+      var t = new Date(m.finished || m.started || Date.now());
+      t.setDate(t.getDate() + d);
+      return isNaN(t) ? "" : t.toLocaleDateString("de-CH");
+    }
+    out.push("# Externe Sicherheitsprüfung: " + md(m.domain), "");
+    out.push("Von: [Name, Firma]  ", "Bezug: [Vertrag oder Auftrag]  ", "Stand: " + fmtDate(m.finished || m.started), "");
+    out.push("Wir haben die von aussen sichtbare Angriffsfläche automatisiert geprüft, ohne Zugangsdaten und ohne aktive Tests. Das Ergebnis ist ein Indikator, kein Penetrationstest.", "");
+    out.push(s.grade ? "**Note " + s.grade + " (" + s.overall + " von 100)" + (s.preliminary ? ", vorläufig" : "") + ".** " + ((rules.grade_text || {})[s.grade] || "") : "**Keine Note:** zu wenige Kategorien prüfbar.");
+    out.push("", "## Punkte mit Handlungsbedarf", "");
+    if (!act.length) out.push("Keine Punkte mit mittlerem oder höherem Schweregrad.");
+    act.forEach(function (f, i) {
+      out.push((i + 1) + ". **" + md(f.title) + "** (" + rules.severity_labels[f.severity] + (f.confirmed === false ? ", bitte verifizieren" : "") + ")");
+      out.push("   - Betroffen: " + f.assets.slice(0, 5).map(function (a) { return md(a.asset); }).join(", ") + (f.assets.length > 5 ? " und " + (f.assets.length - 5) + " weitere" : ""));
+      out.push("   - Empfehlung: " + md(f.recommendation));
+      if (due(f)) out.push("   - Rückmeldung oder Behebung bis: " + due(f));
+    });
+    var low = all.length - act.length;
+    if (low) out.push("", "Dazu kommen " + low + " Punkte mit tiefem Schweregrad (Details in der beiliegenden CSV-Liste).");
+    out.push("", "## Rückfragen", "", "- Sind die genannten Systeme korrekt zugeordnet und noch in Betrieb?", "- Welche Punkte sind bereits bekannt oder bewusst akzeptiert?",
+      "- Bis wann können die Massnahmen umgesetzt werden?", "", "Hinweis: Ports und Schwachstellen stammen aus öffentlichen Scan-Daten und können veraltet sein. Bitte vor Massnahmen verifizieren.", "");
+    return out.join("\n");
+  }
+
+  root.ECRender = { render: render, esc: esc, toCsv: toCsv, toMarkdown: toMarkdown, csvCell: csvCell, fmtDate: fmtDate, GRADE_COLORS: GRADE_COLORS };
+})(typeof self !== "undefined" ? self : this);

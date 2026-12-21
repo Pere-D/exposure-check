@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+reports/
+exposure-*-lokal.json
+exposure-*.json
+exposure-*.html
+!tests/fixtures/*.json
+.DS_Store

@@ -1,0 +1,302 @@
+from exposure_check.evaluate import compute_score, cookie_issues, evaluate, js_fixed, js_round
+
+
+def ids(result):
+    return {f["id"] for f in result["findings"]}
+
+
+def by_id(result, fid):
+    return next(f for f in result["findings"] if f["id"] == fid)
+
+
+def test_expected_findings(sample_raw, rules):
+    r = evaluate(sample_raw, rules)
+    got = ids(r)
+    expected = {
+        # Mail
+        "spf_softfail", "spf_too_many_lookups", "dmarc_p_none", "dmarc_pct", "dmarc_no_rua", "dkim_not_found",
+        "mta_sts_missing", "tlsrpt_missing", "caa_missing", "dnssec_missing", "ns_single", "wildcard_dns",
+        # Netzwerk
+        "port_22", "port_3306", "port_3389", "port_10443", "port_102", "port_502", "port_23", "ics_device",
+        # Schwachstellen
+        "vuln_kev", "vuln_critical", "vuln_high", "vuln_other", "eol_product",
+        # TLS
+        "tls_cert_expiring", "tls_10", "tls_11", "tls_no_13", "tls_cert_hostname", "tls_weak_key", "tls_weak_sig",
+        "tls_cert_untrusted", "tls_cert_expired",
+        # Web
+        "http_no_redirect", "hsts_missing", "hsts_short", "csp_missing", "xfo_missing", "xcto_missing",
+        "referrer_missing", "server_version", "powered_by", "cookie_insecure", "http_no_https", "securitytxt_missing",
+    }
+    assert expected <= got, expected - got
+    # Erwartete Webports und Mailports erzeugen keine Findings, CDN-IP wird nicht bewertet
+    assert "port_80" not in got and "port_443" not in got and "port_8080" not in got
+    assert not any(a["asset"] == "198.51.100.5" for f in r["findings"] for a in f["assets"])
+    # Unbekannter nmap-Port 9999 erzeugt kein Finding
+    assert "port_9999" not in got
+
+
+def test_aggregation_and_evidence(sample_raw, rules):
+    r = evaluate(sample_raw, rules)
+    untrusted = by_id(r, "tls_cert_untrusted")
+    assets = {a["asset"] for a in untrusted["assets"]}
+    assert assets == {"vpn.example.ch"}
+    telnet = by_id(r, "port_23")
+    assert telnet["severity"] == "critical"
+    assert "[nmap]" in telnet["assets"][0]["evidence"]
+    assert "BusyBox" in telnet["assets"][0]["evidence"]
+    mysql = by_id(r, "port_3306")
+    assert "MySQL 5.7.30" in mysql["assets"][0]["evidence"]
+    assert "Hosts: example.ch, www.example.ch" in mysql["assets"][0]["evidence"]
+    crit = by_id(r, "vuln_critical")["assets"][0]["evidence"]
+    assert crit.startswith("4 CVE(s): CVE-2023-0006 (CVSS 9.9")
+    kev = by_id(r, "vuln_kev")["assets"][0]["evidence"]
+    assert "CVE-2021-41773 (CVSS 7.5, EPSS 0.97, KEV)" in kev
+    high = by_id(r, "vuln_high")["assets"][0]["evidence"]
+    assert "CVE-2023-0007 (CVSS unbekannt, EPSS 0.50)" in high and "CVE-2099-9999 (CVSS unbekannt)" in high
+    # JS-kompatible Rundung bei exakten Halbwerten
+    assert "CVE-2023-0001 (CVSS 9.8, EPSS 0.13)" in crit
+    assert "CVE-2023-0002 (CVSS 7.3, EPSS 0.38)" in high or "CVE-2023-0002 (CVSS 7.2, EPSS 0.38)" in high
+
+
+def test_vpn_redirect_to_third_party_skips_headers(sample_raw, rules):
+    r = evaluate(sample_raw, rules)
+    for f in r["findings"]:
+        if f["category"] == "web":
+            assert all(a["asset"] != "vpn.example.ch" for a in f["assets"])
+
+
+def test_score_structure_and_caps(sample_raw, rules):
+    r = evaluate(sample_raw, rules)
+    sc = r["score"]
+    assert sc["grade"] in "ABCDF"
+    assert sc["overall"] <= rules["caps"]["exposed"]
+    assert sc["counts"]["critical"] >= 1
+    assert all(c["checked"] for c in sc["categories"].values()) and sc["preliminary"] is False
+    assert sc["grade"] == "F"
+    assert sc["coverage"] == {"checked": 5, "total": 5, "ips_data": 4, "ips_total": 5, "ips_third": 0}
+
+
+def test_clean_domain_scores_a(rules):
+    result = {"meta": {"domain": "good.ch", "checks": {"dns_mail": True, "intel": True, "tls": True, "web": True}},
+              "hosts": [], "ips": {}, "cves": {}, "tls": {}, "web": {},
+              "mail": {"mx": ["mx.good.ch"], "null_mx": False, "ns": ["a", "b"],
+                       "spf": {"records": ["v=spf1 mx -all"], "all": "-all", "lookups": 1},
+                       "dmarc": {"records": ["v=DMARC1; p=reject; rua=mailto:x@good.ch"], "tags": {"p": "reject", "rua": "mailto:x@good.ch"}},
+                       "dkim": {"found": ["selector1"], "checked": ["selector1"]},
+                       "mta_sts": {"txt": "v=STSv1; id=1", "mode": "enforce"}, "tlsrpt": "v=TLSRPTv1; rua=mailto:x@good.ch",
+                       "caa": ['0 issue "letsencrypt.org"'], "dnssec": True, "wildcard": False}}
+    r = evaluate(result, rules)
+    assert r["findings"] == []
+    # nur eine von fünf Kategorien prüfbar: Punktzahl ja, Buchstabe nein
+    assert r["score"]["overall"] == 100 and r["score"]["grade"] is None and r["score"]["preliminary"]
+
+
+def test_unchecked_categories_excluded(rules):
+    """Ohne Daten gibt es keine Note: weder für nicht geprüfte Kategorien noch für IPs ohne Shodan-Daten."""
+    result = {"meta": {"domain": "x.ch", "checks": {"dns_mail": True, "intel": True, "tls": True, "web": True}},
+              "hosts": [{"name": "x.ch", "ips": ["192.0.2.1"]}], "mail": None, "tls": {}, "web": {},
+              "ips": {"192.0.2.1": {"ports": [], "vulns": [], "tags": [], "source": "Fehler"}}}
+    sc = evaluate(result, rules)["score"]
+    assert all(c["score"] is None for c in sc["categories"].values())
+    assert sc["grade"] is None and sc["preliminary"] and sc["coverage"] == {"checked": 0, "total": 5, "ips_data": 0, "ips_total": 1, "ips_third": 0}
+    result["ips"]["192.0.2.1"]["source"] = "internetdb"
+    sc = evaluate(result, rules)["score"]
+    assert sc["categories"]["netzwerk"]["score"] == 100 and sc["categories"]["tls"]["score"] is None
+
+
+def test_penalty_scales_with_share_not_count(rules):
+    def web(n_hosts, n_bad):
+        hosts = {f"h{i}.x.ch": {} for i in range(n_hosts)}
+        f = [{"id": "x", "severity": "high", "category": "web", "assets": [{"asset": f"h{i}.x.ch"} for i in range(n_bad)]}]
+        return compute_score(f, {"meta": {"checks": {"web": True}}, "web": hosts}, rules)["categories"]["web"]["score"]
+    assert web(1, 1) == web(12, 12) == 74      # gleiche Konfiguration, gleiche Note, unabhängig von der Grösse
+    assert web(40, 3) > web(40, 30) > web(40, 40)
+
+
+def _base(ips, hosts=None, **extra):
+    r = {"meta": {"domain": "x.ch", "checks": {"dns_mail": False, "intel": True}}, "ips": ips,
+         "hosts": hosts or [{"name": "x.ch", "ips": list(ips)}], "cves": {}}
+    r.update(extra)
+    return r
+
+
+def test_shared_and_provider_ips_are_not_scored(rules):
+    rec = {"ports": [21, 22, 2083], "vulns": ["CVE-1"], "tags": ["eol-product"], "source": "internetdb", "shared": True}
+    r = evaluate(_base({"192.0.2.1": rec}), rules)
+    # geteilte IP: nichts wird dem Unternehmen angelastet, aber Netzwerk gilt auch nicht als geprüft
+    assert ids(r) == {"shared_infra"} and r["score"]["grade"] is None and r["score"]["coverage"]["ips_data"] == 0
+    assert "Ports: 21, 22, 2083; 1 mögliche CVE(s)" in by_id(r, "shared_infra")["assets"][0]["evidence"]
+    rec2 = dict(rec, shared=False, ports=[21, 22, 3306, 2083])
+    r = evaluate(_base({"192.0.2.1": dict(rec2, ports=[21])}, hosts=[{"name": "shop.x.ch", "ips": ["192.0.2.1"], "provider": "Shopify"}]), rules)
+    assert ids(r) == {"shared_infra"}
+    # Alarmzeichen (kritischer Port) auf fremder Adresse: gemeldet als «Zuordnung unbestätigt», ohne Obergrenze
+    r = evaluate(_base({"192.0.2.1": dict(rec2, shared=True)}), rules)
+    t = by_id(r, "third_party_exposed")
+    assert ids(r) == {"third_party_exposed"} and t["severity"] == "high" and t["confirmed"] is False
+    assert "kritische Ports: 3306" in t["assets"][0]["evidence"] and r["score"]["capped_by"] is None
+    assert r["score"]["categories"]["netzwerk"]["checked"] and r["score"]["categories"]["netzwerk"]["score"] < 100
+    r = evaluate(_base({"192.0.2.1": rec2}), rules)
+    assert "port_3306" in ids(r) and r["score"]["overall"] <= 54 and r["score"]["grade"] == "F"
+
+
+def test_caps_need_confirmed_findings(rules):
+    one = {"192.0.2.1": {"ports": [], "vulns": ["CVE-K"], "tags": [], "source": "internetdb"}}
+    r = evaluate(_base(one, cves={"CVE-K": {"cvss": 9.8, "epss": 0.9, "kev": True, "ransomware": True}}), rules)
+    kev = by_id(r, "vuln_kev")
+    assert kev["severity"] == "high" and kev["confirmed"] is False and "KEV, Ransomware" in kev["assets"][0]["evidence"]
+    assert r["score"]["capped_by"] == "kev" and r["score"]["overall"] == 79 and r["score"]["grade"] == "C"
+    ssh = evaluate(_base({"192.0.2.1": {"ports": [22], "vulns": [], "tags": [], "source": "internetdb"}}), rules)
+    assert by_id(ssh, "port_22")["severity"] == "low"
+    many = {"192.0.2.1": {"ports": [23, 445, 2375], "vulns": [], "tags": [], "source": "internetdb"}}
+    assert evaluate(_base(many), rules)["score"]["overall"] <= 54
+    bl = evaluate(_base({"192.0.2.1": {"ports": [], "vulns": [], "tags": [], "source": "internetdb", "blocklisted": True}}), rules)
+    assert by_id(bl, "ip_blocklisted")["confirmed"] is False and bl["score"]["capped_by"] is None
+
+
+def test_triage_removes_finding_from_score(rules):
+    ips = {"192.0.2.1": {"ports": [3389], "vulns": [], "tags": [], "source": "internetdb"}}
+    r = evaluate(_base(ips), rules)
+    assert r["score"]["grade"] == "F"
+    r = evaluate(_base(ips, triage={"port_3389": {"status": "false_positive", "note": "Honeypot"}}), rules)
+    f = by_id(r, "port_3389")
+    assert f["triage"] == "false_positive" and f["note"] == "Honeypot"
+    assert r["score"]["overall"] == 100 and r["score"]["triaged"] == 1 and r["score"]["counts"]["critical"] == 0
+
+
+def test_dns_extras_and_refs(rules):
+    r = {"meta": {"domain": "x.ch", "checks": {"dns_mail": True}}, "hosts": [], "ips": {},
+         "mail": {"mx": ["mx.x.ch"], "ns": ["a", "b"], "errors": ["spf", "caa"],
+                  "spf": {"records": []}, "dmarc": {"records": ["v=DMARC1; p=reject; sp=none; rua=mailto:a@x.ch"],
+                                                    "tags": {"p": "reject", "sp": "none", "rua": "mailto:a@x.ch"}},
+                  "dkim": {"found": ["s1"], "checked": ["s1"], "keys": [{"selector": "s1", "bits": 1024}]},
+                  "mta_sts": {"txt": "v=STSv1; id=1", "mode": "enforce"}, "tlsrpt": "v=TLSRPTv1", "caa": [], "dnssec": None},
+         "dangling": [{"name": "old.x.ch", "cname": "x.azurewebsites.net", "provider": "Azure App Service", "takeover": True},
+                      {"name": "tmp.x.ch", "cname": "gone.partner.ch", "provider": None, "takeover": False}],
+         "lookalikes": {"checked": 90, "found": [{"domain": "x.com", "ips": ["198.51.100.9"], "mx": True, "same_ns": False},
+                                                 {"domain": "x.li", "ips": [], "mx": False, "same_ns": True}]}}
+    r = evaluate(r, rules)
+    got = ids(r)
+    assert got == {"subdomain_takeover", "dangling_cname", "lookalike_domains", "dmarc_sp_none", "dkim_weak_key"}
+    assert "spf_missing" not in got and "caa_missing" not in got       # DNS-Fehler sind kein fehlender Record
+    la = by_id(r, "lookalike_domains")["assets"]            # gleiche Nameserver blenden nichts mehr aus
+    assert [a["asset"] for a in la] == ["x.com", "x.li"] and "identische Nameserver" in la[1]["evidence"]
+    assert by_id(r, "dkim_weak_key")["assets"][0]["asset"] == "s1._domainkey.x.ch"
+    t = by_id(r, "subdomain_takeover")
+    assert t["refs"]["iso"] == ["A.8.21", "A.8.9"] and t["effort"] == "S" and t["confirmed"] is False and t["sla_days"] == 14
+
+
+def test_refs_by_port_group(rules):
+    r = evaluate(_base({"192.0.2.1": {"ports": [502, 3389, 3306], "vulns": [], "tags": [], "source": "internetdb"}}), rules)
+    assert by_id(r, "port_502")["refs"]["iec"] == ["SR 5.1", "SR 5.2", "SR 1.13"] and by_id(r, "port_502")["effort"] == "L"
+    assert by_id(r, "port_3389")["refs"]["ikt"] == ["PR.AC-3", "PR.MA-2"]
+    assert by_id(r, "port_3306")["refs"]["csf"] == ["PR.IR-01"]
+
+
+def test_helpers():
+    assert js_round(2.5) == 3 and js_round(3.5) == 4 and js_round(84.49) == 84
+    assert js_fixed(0.125, 2) == "0.13" and js_fixed(9.8, 1) == "9.8"
+    assert cookie_issues("a=1; Secure; HttpOnly; SameSite=Strict") is None
+    assert cookie_issues("sid=1; path=/") == "sid (fehlt: Secure, HttpOnly, SameSite)"
+
+
+def _proxy_result():
+    import json
+    from pathlib import Path
+    data = json.loads((Path(__file__).parent / "fixtures" / "proxy_inspection.json").read_text(encoding="utf-8-sig"))
+    return {"meta": {"domain": "example.ch", "checks": {"tls": True, "web": True}}, "hosts": [], "ips": {},
+            "tls": data["tls"], "web": data["web"]}
+
+
+def test_ssl_inspection_is_not_scored(rules):
+    """Erfundene Collector-Datei: so sieht das Ergebnis hinter einer Firewall mit SSL-Inspection aus."""
+    r = evaluate(_proxy_result(), rules)
+    got = ids(r)
+    icpt = by_id(r, "tls_interception")
+    assert {a["asset"] for a in icpt["assets"]} == {"example.ch", "www.example.ch", "portal.example.ch", "files.example.ch"}
+    assert "FG100FTK00000000" in icpt["assets"][0]["evidence"]
+    assert not got & {"tls_10", "tls_11", "tls_no_13", "tls_cert_expiring", "tls_cert_untrusted"}
+    assert r["score"]["categories"]["tls"]["score"] is None
+    # Web-Header gehen durch den Proxy und werden weiter bewertet
+    assert {"csp_missing", "powered_by", "server_version", "securitytxt_missing"} <= got
+
+
+def test_cookie_fragment_ignored(rules):
+    r = evaluate(_proxy_result(), rules)
+    cookie = by_id(r, "cookie_insecure")
+    assert [a["asset"] for a in cookie["assets"]] == ["files.example.ch"]
+    assert "lb_route (fehlt: HttpOnly, SameSite)" in cookie["assets"][0]["evidence"]
+    assert cookie_issues("Path=/; HttpOnly; Secure", frozenset(rules["cookie_attributes"])) is None
+
+
+def test_interception_patterns(rules):
+    from exposure_check.evaluate import is_intercepted, issuer_matches
+    for issuer in ("FG100FTK00000000", "FGT60FTK20012345", "Fortinet_CA_SSL", "Zscaler Intermediate Root CA", "Palo Alto Networks"):
+        assert issuer_matches(issuer, rules), issuer
+    proxy = {"verified": False, "cert": {"issuer": "FG100FTK00000000", "subject": "a.ch", "sans": ["a.ch", "*.a.ch"]}}
+    assert is_intercepted("www.a.ch", proxy, 2, rules)          # Mac: CA nicht vertraut, aber mehrfach
+    assert not is_intercepted("www.a.ch", proxy, 1, rules)      # einzelnes, nicht vertrautes Zertifikat
+    assert not is_intercepted("x.y.a.ch", proxy, 2, rules)      # Wildcard deckt nur eine Ebene
+    portal = {"verified": False, "cert": {"issuer": "FG100FTK00000000", "subject": "FG100FTK00000000", "sans": []}}
+    assert not is_intercepted("vpn.a.ch", portal, 1, rules)     # FortiGate-Werkszertifikat am VPN-Portal
+    for issuer in ("R11", "E5", "GTS CA 1P5", "Cloudflare Inc ECC CA-3", "Sectigo RSA Domain Validation Secure Server CA",
+                   "DigiCert Global G2 TLS RSA SHA256 2020 CA1", "Amazon RSA 2048 M02", "SwissSign RSA TLS DV ICA 2022 - 1",
+                   "Microsoft Azure RSA TLS Issuing CA 03", "GlobalSign GCC R6 AlphaSSL CA 2025", ""):
+        assert not issuer_matches(issuer, rules), issuer
+
+
+def test_severe_findings_are_not_diluted_and_few_categories_give_no_grade(rules):
+    """Runde 2: KEV auf einem von 30 Systemen darf nicht als A durchgehen, Ed25519 ist kein schwacher Schlüssel."""
+    ips = {f"192.0.2.{i}": {"ports": [443], "vulns": [], "tags": [], "source": "internetdb"} for i in range(1, 31)}
+    ips["192.0.2.1"]["vulns"] = ["CVE-K"]
+    hosts = [{"name": f"h{i}.x.ch", "ips": [f"192.0.2.{i}"]} for i in range(1, 31)]
+    r = evaluate(_base(ips, hosts=hosts, cves={"CVE-K": {"cvss": 9.8, "epss": 0.9, "kev": True}}), rules)
+    assert r["score"]["capped_by"] == "kev" and r["score"]["grade"] == "C" and by_id(r, "vuln_kev")["sla_days"] == 15
+    one = evaluate(_base({"192.0.2.1": {"ports": [21], "vulns": [], "tags": [], "source": "internetdb"}}), rules)
+    many = dict(ips); many["192.0.2.1"] = {"ports": [21], "vulns": [], "tags": [], "source": "internetdb"}
+    big = evaluate(_base(many, hosts=hosts), rules)
+    assert one["score"]["categories"]["netzwerk"]["score"] == 74 and big["score"]["categories"]["netzwerk"]["score"] == 82   # volle 20 Punkte, nicht verdünnt
+    ok = evaluate(_base({"192.0.2.1": {"ports": [443], "vulns": [], "tags": [], "source": "internetdb"}}), rules)
+    assert ok["score"]["overall"] == 100 and ok["score"]["grade"] is None          # zwei von fünf Kategorien: kein Buchstabe
+    m = {"meta": {"domain": "x.ch", "checks": {"dns_mail": True}}, "hosts": [], "ips": {},
+         "mail": {"mx": ["mx.x.ch"], "ns": ["a", "b"], "errors": [], "spf": {"records": ["v=spf1 -all"], "all": "-all", "lookups": 0},
+                  "dmarc": {"records": ["v=DMARC1; p=reject; rua=mailto:a@x.ch"], "tags": {"p": "reject", "rua": "mailto:a@x.ch"}},
+                  "dkim": {"found": ["s1"], "checked": ["s1"], "keys": [{"selector": "s1", "bits": 256, "type": "ed25519"}]},
+                  "mta_sts": {"txt": "v=STSv1; id=1", "mode": "enforce"}, "tlsrpt": "v=TLSRPTv1", "caa": ["0 issue \"x\""], "dnssec": True}}
+    assert "dkim_weak_key" not in ids(evaluate(m, rules))
+
+
+def test_triage_only_covers_known_assets(rules):
+    ips = {"192.0.2.1": {"ports": [3389], "vulns": [], "tags": [], "source": "internetdb"},
+           "192.0.2.2": {"ports": [3389], "vulns": [], "tags": [], "source": "internetdb"}}
+    hosts = [{"name": "a.x.ch", "ips": ["192.0.2.1"]}, {"name": "b.x.ch", "ips": ["192.0.2.2"]}]
+    f = by_id(evaluate(_base(ips, hosts=hosts), rules), "port_3389")
+    first = f["assets"][0]["asset"]
+    r = evaluate(_base(ips, hosts=hosts, triage={"port_3389": {"status": "accepted", "assets": [first]}}), rules)
+    assert "triage" not in by_id(r, "port_3389") or not by_id(r, "port_3389").get("triage")      # neuer Host: wieder offen
+    r = evaluate(_base(ips, hosts=hosts, triage={"port_3389": {"status": "accepted", "assets": [a["asset"] for a in f["assets"]]}}), rules)
+    assert by_id(r, "port_3389")["triage"] == "accepted"
+
+
+def test_failed_lookups_are_not_a_clean_result(rules):
+    """Ausfälle dürfen keine gute Note und kein «behoben» ergeben."""
+    ok = {"ports": [443], "vulns": [], "tags": [], "source": "internetdb"}
+    err = {"ports": [], "vulns": [], "tags": [], "source": "Fehler"}
+    hosts = [{"name": f"h{i}.x.ch", "ips": [f"192.0.2.{i}"]} for i in (1, 2, 3)]
+    r = evaluate(_base({"192.0.2.1": ok, "192.0.2.2": err, "192.0.2.3": err}, hosts=hosts), rules)
+    cats = r["score"]["categories"]
+    assert not cats["netzwerk"]["checked"] and not cats["schwachstellen"]["checked"] and r["score"]["grade"] is None
+    r = evaluate(_base({"192.0.2.1": ok, "192.0.2.2": ok, "192.0.2.3": ok}, hosts=hosts), rules)
+    assert r["score"]["categories"]["netzwerk"]["checked"]
+    m = {"meta": {"domain": "x.ch", "checks": {"dns_mail": True}}, "hosts": [], "ips": {},
+         "mail": {"mx": ["mx.x.ch"], "ns": ["a", "b"], "errors": ["spf", "dmarc", "caa", "dkim", "mta_sts", "tlsrpt", "ns"], "spf": {"records": []}, "dmarc": {"records": [], "tags": {}},
+                  "dkim": {"found": [], "checked": []}, "mta_sts": {"txt": None}, "tlsrpt": None, "caa": [], "dnssec": None}}
+    r = evaluate(m, rules)
+    assert r["findings"] == [] and not r["score"]["categories"]["dns_mail"]["checked"] and r["score"]["grade"] is None
+
+
+def test_cdn_pattern_does_not_match_linode(rules):
+    import re
+    pat = re.compile("|".join(rules["cdn_asn_patterns"]), re.I)
+    assert pat.search("AKAMAI-AS, US") and pat.search("CLOUDFLARENET, US")
+    assert not pat.search("AKAMAI-LINODE-AP Akamai Connected Cloud, SG") and not pat.search("NOT-CLOUDFLARE-HOSTING")
+    assert "amazonaws.com" not in rules["cname_providers"] and "cloudapp.azure.com" not in rules["cname_providers"]

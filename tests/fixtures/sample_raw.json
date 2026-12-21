@@ -1,0 +1,488 @@
+{
+ "meta": {
+  "tool": "exposure-check",
+  "version": "1.0.0",
+  "domain": "example.ch",
+  "started": "2026-12-21T10:00:00+00:00",
+  "finished": "2026-12-21T10:03:00+00:00",
+  "mode": "active",
+  "checks": {
+   "dns_mail": true,
+   "intel": true,
+   "tls": true,
+   "web": true,
+   "active": true
+  },
+  "sources": {
+   "crt.sh": "ok (7 Namen)",
+   "internetdb": "ok",
+   "cvedb": "ok",
+   "nmap": "ok (1 offene Ports)"
+  },
+  "notes": []
+ },
+ "hosts": [
+  {
+   "name": "example.ch",
+   "ips": [
+    "203.0.113.10"
+   ],
+   "ipv6": [],
+   "cname": [],
+   "provider": null,
+   "sources": [
+    "eingabe"
+   ]
+  },
+  {
+   "name": "www.example.ch",
+   "ips": [
+    "203.0.113.10"
+   ],
+   "ipv6": [],
+   "cname": [],
+   "provider": null,
+   "sources": [
+    "ct",
+    "standard"
+   ]
+  },
+  {
+   "name": "vpn.example.ch",
+   "ips": [
+    "203.0.113.20"
+   ],
+   "ipv6": [],
+   "cname": [],
+   "provider": null,
+   "sources": [
+    "ct",
+    "gängig"
+   ]
+  },
+  {
+   "name": "cdn.example.ch",
+   "ips": [
+    "198.51.100.5"
+   ],
+   "ipv6": [],
+   "cname": [
+    "d111.cloudfront.net"
+   ],
+   "provider": "AWS CloudFront",
+   "sources": [
+    "ct"
+   ]
+  },
+  {
+   "name": "scada.example.ch",
+   "ips": [
+    "203.0.113.30"
+   ],
+   "ipv6": [],
+   "cname": [],
+   "provider": null,
+   "sources": [
+    "gängig"
+   ]
+  },
+  {
+   "name": "legacy.example.ch",
+   "ips": [
+    "203.0.113.50"
+   ],
+   "ipv6": [],
+   "cname": [],
+   "provider": null,
+   "sources": [
+    "ct"
+   ]
+  }
+ ],
+ "ips": {
+  "203.0.113.10": {
+   "hostnames": [
+    "example.ch"
+   ],
+   "ports": [
+    22,
+    80,
+    443,
+    3306
+   ],
+   "tags": [
+    "eol-product"
+   ],
+   "cpes": [
+    "cpe:/a:apache:http_server:2.4.49"
+   ],
+   "vulns": [
+    "CVE-2021-41773",
+    "CVE-2023-0001",
+    "CVE-2023-0002",
+    "CVE-2023-0003",
+    "CVE-2099-9999",
+    "CVE-2023-0004",
+    "CVE-2023-0005",
+    "CVE-2023-0006",
+    "CVE-2023-0007"
+   ],
+   "services": [
+    {
+     "port": 3306,
+     "transport": "tcp",
+     "product": "MySQL",
+     "version": "5.7.30",
+     "source": "shodan"
+    }
+   ],
+   "cdn": false,
+   "shared": false,
+   "source": "internetdb"
+  },
+  "203.0.113.20": {
+   "hostnames": [],
+   "ports": [
+    443,
+    3389,
+    10443
+   ],
+   "tags": [
+    "vpn",
+    "self-signed"
+   ],
+   "cpes": [],
+   "vulns": [],
+   "services": [],
+   "cdn": false,
+   "shared": false,
+   "source": "internetdb"
+  },
+  "198.51.100.5": {
+   "hostnames": [
+    "x.cloudfront.net"
+   ],
+   "ports": [
+    80,
+    443,
+    8080
+   ],
+   "tags": [
+    "cdn"
+   ],
+   "cpes": [],
+   "vulns": [
+    "CVE-2023-0001"
+   ],
+   "services": [],
+   "cdn": true,
+   "shared": true,
+   "source": "internetdb"
+  },
+  "203.0.113.30": {
+   "hostnames": [],
+   "ports": [
+    102,
+    502
+   ],
+   "tags": [
+    "ics"
+   ],
+   "cpes": [],
+   "vulns": [],
+   "services": [],
+   "cdn": false,
+   "shared": false,
+   "source": "internetdb"
+  },
+  "203.0.113.50": {
+   "hostnames": [],
+   "ports": [],
+   "tags": [],
+   "cpes": [],
+   "vulns": [],
+   "services": [],
+   "cdn": false,
+   "shared": false,
+   "source": "keine Daten"
+  }
+ },
+ "cves": {
+  "CVE-2021-41773": {
+   "cvss": 7.5,
+   "epss": 0.97434,
+   "kev": true,
+   "summary": "Path traversal in Apache 2.4.49"
+  },
+  "CVE-2023-0001": {
+   "cvss": 9.8,
+   "epss": 0.125,
+   "kev": false,
+   "summary": ""
+  },
+  "CVE-2023-0002": {
+   "cvss": 7.25,
+   "epss": 0.375,
+   "kev": false,
+   "summary": ""
+  },
+  "CVE-2023-0003": {
+   "cvss": 5.0,
+   "epss": null,
+   "kev": false,
+   "summary": ""
+  },
+  "CVE-2023-0004": {
+   "cvss": 9.1,
+   "epss": 0.01,
+   "kev": false,
+   "summary": ""
+  },
+  "CVE-2023-0005": {
+   "cvss": 9.0,
+   "epss": 0.02,
+   "kev": false,
+   "summary": ""
+  },
+  "CVE-2023-0006": {
+   "cvss": 9.9,
+   "epss": 0.005,
+   "kev": false,
+   "summary": ""
+  },
+  "CVE-2023-0007": {
+   "cvss": null,
+   "epss": 0.5,
+   "kev": false,
+   "summary": ""
+  }
+ },
+ "active": {
+  "scope": [
+   "203.0.113.40/32"
+  ],
+  "top_ports": 1000,
+  "hosts": {
+   "203.0.113.40": [
+    {
+     "port": 23,
+     "transport": "tcp",
+     "service": "telnet",
+     "product": "BusyBox telnetd",
+     "version": null,
+     "source": "nmap"
+    },
+    {
+     "port": 9999,
+     "transport": "tcp",
+     "service": "abyss",
+     "product": null,
+     "version": null,
+     "source": "nmap"
+    }
+   ]
+  }
+ },
+ "mail": {
+  "mx": [
+   "mx1.provider.net"
+  ],
+  "null_mx": false,
+  "ns": [
+   "ns1.provider.net"
+  ],
+  "spf": {
+   "records": [
+    "v=spf1 include:_spf.example.net ~all"
+   ],
+   "all": "~all",
+   "redirect": null,
+   "lookups": 12
+  },
+  "dmarc": {
+   "records": [
+    "v=DMARC1; p=none; pct=50"
+   ],
+   "tags": {
+    "v": "DMARC1",
+    "p": "none",
+    "pct": "50"
+   }
+  },
+  "dkim": {
+   "found": [],
+   "checked": [
+    "selector1",
+    "selector2"
+   ]
+  },
+  "mta_sts": {
+   "txt": null,
+   "mode": null
+  },
+  "tlsrpt": null,
+  "caa": [],
+  "dnssec": false,
+  "wildcard": true
+ },
+ "tls": {
+  "example.ch": {
+   "host": "example.ch",
+   "port": 443,
+   "version": "TLSv1.2",
+   "verified": true,
+   "cert": {
+    "subject": "example.ch",
+    "issuer": "R11",
+    "not_after": "2027-01-01T00:00:00+00:00",
+    "days_left": 10,
+    "sans": [
+     "example.ch",
+     "www.example.ch"
+    ],
+    "key_type": "RSA",
+    "key_bits": 2048,
+    "sig_hash": "sha256"
+   },
+   "protocols": {
+    "TLSv1.0": true,
+    "TLSv1.1": true,
+    "TLSv1.3": false
+   }
+  },
+  "www.example.ch": {
+   "host": "www.example.ch",
+   "port": 443,
+   "version": "TLSv1.3",
+   "verified": false,
+   "verify_error": "Hostname mismatch, certificate is not valid for 'www.example.ch'.",
+   "verify_kind": "hostname",
+   "cert": {
+    "subject": "other.ch",
+    "issuer": "Old CA",
+    "not_after": "2027-06-01T00:00:00+00:00",
+    "days_left": 160,
+    "sans": [],
+    "key_type": "RSA",
+    "key_bits": 1024,
+    "sig_hash": "sha1"
+   },
+   "protocols": {
+    "TLSv1.0": false,
+    "TLSv1.1": null,
+    "TLSv1.3": true
+   }
+  },
+  "vpn.example.ch": {
+   "host": "vpn.example.ch",
+   "port": 443,
+   "version": "TLSv1.2",
+   "verified": false,
+   "verify_error": "self-signed certificate",
+   "verify_kind": "untrusted",
+   "cert": {
+    "subject": "FortiGate",
+    "issuer": "FortiGate",
+    "not_after": "2030-01-01T00:00:00+00:00",
+    "days_left": 1000,
+    "sans": [],
+    "key_type": "EC",
+    "key_bits": 256,
+    "sig_hash": "sha256"
+   },
+   "protocols": {
+    "TLSv1.0": false,
+    "TLSv1.1": false,
+    "TLSv1.3": true
+   }
+  },
+  "scada.example.ch": {
+   "host": "scada.example.ch",
+   "port": 443,
+   "version": "TLSv1.2",
+   "verified": false,
+   "verify_error": "certificate has expired",
+   "verify_kind": "expired",
+   "cert": {
+    "subject": "scada",
+    "issuer": "scada",
+    "not_after": "2026-12-16T00:00:00+00:00",
+    "days_left": -5,
+    "sans": [],
+    "key_type": "RSA",
+    "key_bits": 2048,
+    "sig_hash": "sha256"
+   },
+   "protocols": {
+    "TLSv1.0": null,
+    "TLSv1.1": null,
+    "TLSv1.3": null
+   }
+  }
+ },
+ "web": {
+  "example.ch": {
+   "host": "example.ch",
+   "https": true,
+   "status": 200,
+   "final_url": "https://example.ch/",
+   "same_site": true,
+   "headers": {
+    "server": "Apache/2.4.49 (Unix)",
+    "x-powered-by": "PHP/7.4.3",
+    "content-type": "text/html"
+   },
+   "cookies": [
+    "PHPSESSID=abc; path=/",
+    "lang=de; Secure; HttpOnly; SameSite=Lax",
+    "tracking=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Secure"
+   ],
+   "http": {
+    "status": 200,
+    "location": "",
+    "redirects_https": false
+   },
+   "security_txt": false
+  },
+  "www.example.ch": {
+   "host": "www.example.ch",
+   "https": true,
+   "status": 200,
+   "final_url": "https://www.example.ch/",
+   "same_site": true,
+   "headers": {
+    "strict-transport-security": "max-age=3600",
+    "content-security-policy": "default-src 'self'; frame-ancestors 'none'",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "server": "nginx"
+   },
+   "cookies": [],
+   "http": {
+    "status": 301,
+    "location": "https://www.example.ch/",
+    "redirects_https": true
+   },
+   "security_txt": false
+  },
+  "vpn.example.ch": {
+   "host": "vpn.example.ch",
+   "https": true,
+   "status": 200,
+   "final_url": "https://login.microsoftonline.com/x",
+   "same_site": false,
+   "headers": {},
+   "cookies": [],
+   "http": null
+  },
+  "legacy.example.ch": {
+   "host": "legacy.example.ch",
+   "https": false,
+   "http": {
+    "status": 200,
+    "location": "",
+    "redirects_https": false
+   }
+  }
+ }
+}

@@ -1,0 +1,2128 @@
+{
+  "version": 2,
+  "severity_penalty": {
+    "critical": 40,
+    "high": 20,
+    "medium": 8,
+    "low": 3,
+    "info": 0
+  },
+  "severity_order": [
+    "critical",
+    "high",
+    "medium",
+    "low",
+    "info"
+  ],
+  "severity_labels": {
+    "critical": "Kritisch",
+    "high": "Hoch",
+    "medium": "Mittel",
+    "low": "Tief",
+    "info": "Info"
+  },
+  "grade_thresholds": [
+    [
+      90,
+      "A"
+    ],
+    [
+      80,
+      "B"
+    ],
+    [
+      70,
+      "C"
+    ],
+    [
+      60,
+      "D"
+    ],
+    [
+      0,
+      "F"
+    ]
+  ],
+  "caps": {
+    "critical": 64,
+    "high": 84,
+    "exposed": 54,
+    "exposed_groups": [
+      "ics",
+      "remote_access",
+      "database"
+    ],
+    "kev": 79,
+    "min_categories": 3
+  },
+  "categories": {
+    "netzwerk": {
+      "label": "Netzwerk-Exponierung",
+      "weight": 0.3
+    },
+    "schwachstellen": {
+      "label": "Schwachstellen & Patching",
+      "weight": 0.25
+    },
+    "dns_mail": {
+      "label": "DNS & E-Mail-Sicherheit",
+      "weight": 0.15
+    },
+    "tls": {
+      "label": "TLS & Zertifikate",
+      "weight": 0.15
+    },
+    "web": {
+      "label": "Web-Applikation",
+      "weight": 0.15
+    }
+  },
+  "port_groups": {
+    "remote_access": {
+      "category": "netzwerk",
+      "description": "Ein Fernzugriffsdienst ist direkt aus dem Internet erreichbar. Solche Dienste werden laufend automatisiert auf schwache Passwörter und bekannte Lücken angegriffen und sind ein häufiger Einstiegspunkt für Ransomware.",
+      "recommendation": "Dienst aus dem Internet entfernen und nur über VPN oder ein Zero-Trust-Gateway mit MFA zugänglich machen."
+    },
+    "database": {
+      "category": "netzwerk",
+      "description": "Ein Datenbankdienst ist öffentlich erreichbar. Fehlkonfigurationen führen hier oft direkt zu Datenabfluss oder Erpressung.",
+      "recommendation": "Datenbank nur im internen Netz binden, per Firewall auf Applikationsserver einschränken und Authentifizierung erzwingen."
+    },
+    "file_sharing": {
+      "category": "netzwerk",
+      "description": "Ein Dateifreigabe- oder Dateiübertragungsdienst ist öffentlich erreichbar, teils ohne Verschlüsselung.",
+      "recommendation": "Dienst aus dem Internet entfernen oder durch eine verschlüsselte, authentisierte Alternative (SFTP, HTTPS mit MFA) ersetzen."
+    },
+    "ics": {
+      "category": "netzwerk",
+      "description": "Ein industrielles Steuerungsprotokoll (OT/ICS) ist aus dem Internet erreichbar. Diese Protokolle haben meist keine Authentifizierung, wodurch Prozesse direkt manipuliert werden können.",
+      "recommendation": "Sofort vom Internet trennen. OT-Zugriffe nur über eine DMZ mit Jump-Host, MFA und Protokollierung (IEC 62443 Zonen und Conduits)."
+    },
+    "container": {
+      "category": "netzwerk",
+      "description": "Eine Container- oder Orchestrierungs-Schnittstelle ist öffentlich erreichbar. Ungeschützte APIs erlauben oft die komplette Übernahme der Hosts.",
+      "recommendation": "API nur intern oder über VPN erreichbar machen, mTLS und RBAC erzwingen."
+    },
+    "admin_panel": {
+      "category": "netzwerk",
+      "description": "Eine Administrationsoberfläche ist öffentlich erreichbar und damit Ziel von Brute-Force und Exploits.",
+      "recommendation": "Administrationszugang auf interne Netze oder VPN beschränken und MFA aktivieren."
+    },
+    "messaging": {
+      "category": "netzwerk",
+      "description": "Ein Messaging- oder IoT-Broker ist öffentlich erreichbar. Ohne Authentifizierung können Nachrichten mitgelesen oder eingeschleust werden.",
+      "recommendation": "Broker nur mit TLS und Authentifizierung betreiben und den Zugriff per Firewall einschränken."
+    },
+    "legacy_mail": {
+      "category": "netzwerk",
+      "description": "Ein Mailabruf-Protokoll ohne Transportverschlüsselung ist erreichbar. Zugangsdaten können im Klartext übertragen werden.",
+      "recommendation": "Nur die TLS-Varianten (IMAPS 993, POP3S 995) anbieten und Klartext-Ports schliessen."
+    },
+    "ssh": {
+      "category": "netzwerk",
+      "description": "SSH ist aus dem Internet erreichbar. Das ist nicht per se falsch, erhöht aber die Angriffsfläche für Brute-Force und Schwachstellen im SSH-Dienst.",
+      "recommendation": "Zugriff auf bekannte Quell-IPs oder VPN beschränken, nur Schlüssel-Authentifizierung zulassen und den Dienst aktuell halten."
+    },
+    "vpn_legacy": {
+      "category": "netzwerk",
+      "description": "Ein VPN mit veralteter, gebrochener Kryptografie ist erreichbar.",
+      "recommendation": "Auf IPsec IKEv2 oder ein aktuelles SSL-/WireGuard-VPN mit MFA migrieren."
+    },
+    "vpn": {
+      "category": "netzwerk",
+      "description": "Ein VPN-Zugang ist erreichbar. VPN-Gateways sind ein häufiges Angriffsziel, besonders bei verzögertem Patching.",
+      "recommendation": "Firmware zeitnah patchen, MFA erzwingen und Logins überwachen."
+    },
+    "voip": {
+      "category": "netzwerk",
+      "description": "Ein VoIP-Dienst (SIP) ist öffentlich erreichbar und kann für Gebührenbetrug oder Enumeration missbraucht werden.",
+      "recommendation": "SIP nur für die Gegenstellen des Providers freigeben und Authentifizierung härten."
+    },
+    "directory": {
+      "category": "netzwerk",
+      "description": "Ein Verzeichnisdienst (LDAP) ist öffentlich erreichbar. Er kann Benutzerinformationen preisgeben oder für DDoS-Reflexion missbraucht werden.",
+      "recommendation": "LDAP nicht ins Internet exponieren, Zugriff nur intern oder über VPN."
+    },
+    "rpc": {
+      "category": "netzwerk",
+      "description": "Ein RPC- oder NetBIOS-Dienst ist öffentlich erreichbar. Diese Dienste sind für interne Netze gedacht und haben eine lange Schwachstellen-Historie.",
+      "recommendation": "Dienst an der Perimeter-Firewall blockieren."
+    },
+    "snmp": {
+      "category": "netzwerk",
+      "description": "SNMP ist öffentlich erreichbar. Mit Standard-Communities lassen sich Konfigurationen auslesen, zudem ist DDoS-Reflexion möglich.",
+      "recommendation": "SNMP blockieren oder auf SNMPv3 mit Authentifizierung und Verschlüsselung umstellen, Zugriff nur aus dem Management-Netz."
+    },
+    "printer": {
+      "category": "netzwerk",
+      "description": "Ein Druckdienst ist öffentlich erreichbar.",
+      "recommendation": "Druckdienste nie ins Internet exponieren."
+    },
+    "web_alt": {
+      "category": "netzwerk",
+      "description": "Ein Webdienst läuft auf einem alternativen Port. Oft handelt es sich um Test-, Entwicklungs- oder Verwaltungsoberflächen.",
+      "recommendation": "Prüfen, ob der Dienst öffentlich sein muss, sonst schliessen. Ansonsten gleich härten wie die Hauptwebseite."
+    },
+    "dns": {
+      "category": "netzwerk",
+      "description": "Ein DNS-Dienst ist erreichbar. Bei Fehlkonfiguration (offener Resolver) kann er für DDoS-Reflexion missbraucht werden.",
+      "recommendation": "Rekursion für externe Clients deaktivieren, nur autoritative Antworten liefern."
+    },
+    "mail": {
+      "category": "netzwerk",
+      "description": "Ein Mailserver-Port ist erreichbar. Das ist für Mailserver erwartet.",
+      "recommendation": "Sicherstellen, dass STARTTLS angeboten wird, keine offene Relay-Konfiguration besteht und der Server gepatcht ist."
+    },
+    "web": {
+      "category": "netzwerk",
+      "description": "Ein Webdienst ist erreichbar. Das ist für Webseiten erwartet.",
+      "recommendation": "Keine Massnahme nötig, sofern der Dienst gewollt ist."
+    }
+  },
+  "ports": {
+    "21": {
+      "service": "FTP",
+      "severity": "high",
+      "group": "file_sharing"
+    },
+    "22": {
+      "service": "SSH",
+      "severity": "low",
+      "group": "ssh"
+    },
+    "23": {
+      "service": "Telnet",
+      "severity": "critical",
+      "group": "remote_access"
+    },
+    "25": {
+      "service": "SMTP",
+      "severity": "info",
+      "group": "mail"
+    },
+    "53": {
+      "service": "DNS",
+      "severity": "low",
+      "group": "dns"
+    },
+    "69": {
+      "service": "TFTP",
+      "severity": "high",
+      "group": "file_sharing"
+    },
+    "80": {
+      "service": "HTTP",
+      "severity": "info",
+      "group": "web"
+    },
+    "102": {
+      "service": "Siemens S7 (ISO-TSAP)",
+      "severity": "critical",
+      "group": "ics"
+    },
+    "110": {
+      "service": "POP3 (Klartext)",
+      "severity": "medium",
+      "group": "legacy_mail"
+    },
+    "111": {
+      "service": "rpcbind",
+      "severity": "high",
+      "group": "rpc"
+    },
+    "135": {
+      "service": "MS-RPC",
+      "severity": "high",
+      "group": "rpc"
+    },
+    "137": {
+      "service": "NetBIOS-NS",
+      "severity": "high",
+      "group": "rpc"
+    },
+    "139": {
+      "service": "NetBIOS-SSN",
+      "severity": "high",
+      "group": "rpc"
+    },
+    "143": {
+      "service": "IMAP (Klartext)",
+      "severity": "medium",
+      "group": "legacy_mail"
+    },
+    "161": {
+      "service": "SNMP",
+      "severity": "high",
+      "group": "snmp"
+    },
+    "389": {
+      "service": "LDAP",
+      "severity": "high",
+      "group": "directory"
+    },
+    "443": {
+      "service": "HTTPS",
+      "severity": "info",
+      "group": "web"
+    },
+    "445": {
+      "service": "SMB",
+      "severity": "critical",
+      "group": "file_sharing"
+    },
+    "465": {
+      "service": "SMTPS",
+      "severity": "info",
+      "group": "mail"
+    },
+    "500": {
+      "service": "IKE (IPsec)",
+      "severity": "info",
+      "group": "vpn"
+    },
+    "502": {
+      "service": "Modbus/TCP",
+      "severity": "critical",
+      "group": "ics"
+    },
+    "587": {
+      "service": "SMTP Submission",
+      "severity": "info",
+      "group": "mail"
+    },
+    "636": {
+      "service": "LDAPS",
+      "severity": "medium",
+      "group": "directory"
+    },
+    "789": {
+      "service": "Red Lion Crimson",
+      "severity": "critical",
+      "group": "ics"
+    },
+    "873": {
+      "service": "rsync",
+      "severity": "high",
+      "group": "file_sharing"
+    },
+    "993": {
+      "service": "IMAPS",
+      "severity": "info",
+      "group": "mail"
+    },
+    "995": {
+      "service": "POP3S",
+      "severity": "info",
+      "group": "mail"
+    },
+    "1194": {
+      "service": "OpenVPN",
+      "severity": "info",
+      "group": "vpn"
+    },
+    "1433": {
+      "service": "Microsoft SQL Server",
+      "severity": "critical",
+      "group": "database"
+    },
+    "1521": {
+      "service": "Oracle DB",
+      "severity": "critical",
+      "group": "database"
+    },
+    "1723": {
+      "service": "PPTP-VPN",
+      "severity": "high",
+      "group": "vpn_legacy"
+    },
+    "1883": {
+      "service": "MQTT (Klartext)",
+      "severity": "high",
+      "group": "messaging"
+    },
+    "1911": {
+      "service": "Niagara Fox",
+      "severity": "critical",
+      "group": "ics"
+    },
+    "1962": {
+      "service": "PCWorx (Phoenix Contact)",
+      "severity": "critical",
+      "group": "ics"
+    },
+    "2049": {
+      "service": "NFS",
+      "severity": "critical",
+      "group": "file_sharing"
+    },
+    "2082": {
+      "service": "cPanel",
+      "severity": "medium",
+      "group": "admin_panel"
+    },
+    "2083": {
+      "service": "cPanel (TLS)",
+      "severity": "medium",
+      "group": "admin_panel"
+    },
+    "2086": {
+      "service": "WHM",
+      "severity": "medium",
+      "group": "admin_panel"
+    },
+    "2087": {
+      "service": "WHM (TLS)",
+      "severity": "medium",
+      "group": "admin_panel"
+    },
+    "2375": {
+      "service": "Docker API (unverschlüsselt)",
+      "severity": "critical",
+      "group": "container"
+    },
+    "2376": {
+      "service": "Docker API (TLS)",
+      "severity": "high",
+      "group": "container"
+    },
+    "2379": {
+      "service": "etcd",
+      "severity": "critical",
+      "group": "container"
+    },
+    "2404": {
+      "service": "IEC 60870-5-104",
+      "severity": "critical",
+      "group": "ics"
+    },
+    "2455": {
+      "service": "CODESYS",
+      "severity": "critical",
+      "group": "ics"
+    },
+    "3306": {
+      "service": "MySQL/MariaDB",
+      "severity": "critical",
+      "group": "database"
+    },
+    "3389": {
+      "service": "RDP",
+      "severity": "critical",
+      "group": "remote_access"
+    },
+    "4500": {
+      "service": "IPsec NAT-T",
+      "severity": "info",
+      "group": "vpn"
+    },
+    "4840": {
+      "service": "OPC UA",
+      "severity": "high",
+      "group": "ics"
+    },
+    "4911": {
+      "service": "Niagara Fox (TLS)",
+      "severity": "high",
+      "group": "ics"
+    },
+    "5000": {
+      "service": "UPnP / Synology DSM / Docker Registry",
+      "severity": "medium",
+      "group": "admin_panel"
+    },
+    "5001": {
+      "service": "Synology DSM (TLS)",
+      "severity": "medium",
+      "group": "admin_panel"
+    },
+    "5007": {
+      "service": "Mitsubishi MELSEC",
+      "severity": "critical",
+      "group": "ics"
+    },
+    "5060": {
+      "service": "SIP",
+      "severity": "medium",
+      "group": "voip"
+    },
+    "5432": {
+      "service": "PostgreSQL",
+      "severity": "critical",
+      "group": "database"
+    },
+    "5601": {
+      "service": "Kibana",
+      "severity": "high",
+      "group": "admin_panel"
+    },
+    "5672": {
+      "service": "AMQP (RabbitMQ)",
+      "severity": "high",
+      "group": "messaging"
+    },
+    "5900": {
+      "service": "VNC",
+      "severity": "critical",
+      "group": "remote_access"
+    },
+    "5901": {
+      "service": "VNC",
+      "severity": "critical",
+      "group": "remote_access"
+    },
+    "5984": {
+      "service": "CouchDB",
+      "severity": "critical",
+      "group": "database"
+    },
+    "5985": {
+      "service": "WinRM (HTTP)",
+      "severity": "critical",
+      "group": "remote_access"
+    },
+    "5986": {
+      "service": "WinRM (HTTPS)",
+      "severity": "high",
+      "group": "remote_access"
+    },
+    "6379": {
+      "service": "Redis",
+      "severity": "critical",
+      "group": "database"
+    },
+    "6443": {
+      "service": "Kubernetes API",
+      "severity": "high",
+      "group": "container"
+    },
+    "8000": {
+      "service": "HTTP (alternativ)",
+      "severity": "low",
+      "group": "web_alt"
+    },
+    "8080": {
+      "service": "HTTP (alternativ)",
+      "severity": "low",
+      "group": "web_alt"
+    },
+    "8086": {
+      "service": "InfluxDB",
+      "severity": "high",
+      "group": "database"
+    },
+    "8291": {
+      "service": "MikroTik Winbox",
+      "severity": "high",
+      "group": "admin_panel"
+    },
+    "8443": {
+      "service": "HTTPS (alternativ)",
+      "severity": "low",
+      "group": "web_alt"
+    },
+    "8883": {
+      "service": "MQTT (TLS)",
+      "severity": "medium",
+      "group": "messaging"
+    },
+    "8888": {
+      "service": "HTTP (alternativ)",
+      "severity": "low",
+      "group": "web_alt"
+    },
+    "9042": {
+      "service": "Cassandra",
+      "severity": "critical",
+      "group": "database"
+    },
+    "9100": {
+      "service": "Raw Printing (JetDirect)",
+      "severity": "medium",
+      "group": "printer"
+    },
+    "9200": {
+      "service": "Elasticsearch",
+      "severity": "critical",
+      "group": "database"
+    },
+    "9600": {
+      "service": "OMRON FINS",
+      "severity": "critical",
+      "group": "ics"
+    },
+    "10000": {
+      "service": "Webmin",
+      "severity": "high",
+      "group": "admin_panel"
+    },
+    "10250": {
+      "service": "Kubelet API",
+      "severity": "critical",
+      "group": "container"
+    },
+    "10443": {
+      "service": "SSL-VPN (z. B. FortiGate)",
+      "severity": "info",
+      "group": "vpn"
+    },
+    "11211": {
+      "service": "Memcached",
+      "severity": "critical",
+      "group": "database"
+    },
+    "15672": {
+      "service": "RabbitMQ Management",
+      "severity": "high",
+      "group": "admin_panel"
+    },
+    "18245": {
+      "service": "GE SRTP",
+      "severity": "critical",
+      "group": "ics"
+    },
+    "20000": {
+      "service": "DNP3",
+      "severity": "critical",
+      "group": "ics"
+    },
+    "27017": {
+      "service": "MongoDB",
+      "severity": "critical",
+      "group": "database"
+    },
+    "44818": {
+      "service": "EtherNet/IP (CIP)",
+      "severity": "critical",
+      "group": "ics"
+    },
+    "47808": {
+      "service": "BACnet",
+      "severity": "critical",
+      "group": "ics"
+    }
+  },
+  "tags": {
+    "compromised": "host_compromised",
+    "malware": "host_compromised",
+    "c2": "host_compromised",
+    "doublepulsar": "host_compromised",
+    "eol-product": "eol_product",
+    "eol-os": "eol_product",
+    "ics": "ics_device"
+  },
+  "findings": {
+    "host_compromised": {
+      "severity": "critical",
+      "category": "schwachstellen",
+      "title": "Host als kompromittiert oder bösartig markiert",
+      "description": "Shodan markiert den Host als kompromittiert oder mit Malware/C2 in Verbindung stehend.",
+      "recommendation": "Host isolieren, forensisch untersuchen und Incident-Response-Prozess starten."
+    },
+    "eol_product": {
+      "severity": "high",
+      "category": "schwachstellen",
+      "title": "Software oder Betriebssystem ohne Herstellersupport (End of Life)",
+      "description": "Mindestens ein Dienst läuft mit einer Version, für die keine Sicherheitsupdates mehr erscheinen.",
+      "recommendation": "Auf eine unterstützte Version aktualisieren oder das System ersetzen."
+    },
+    "ics_device": {
+      "severity": "critical",
+      "category": "netzwerk",
+      "title": "OT-/ICS-Gerät im Internet erkannt",
+      "description": "Shodan klassifiziert den Host als industrielles Steuerungssystem.",
+      "recommendation": "Gerät sofort vom Internet trennen und Fernzugriff über eine gesicherte DMZ mit MFA lösen."
+    },
+    "vuln_kev": {
+      "severity": "high",
+      "category": "schwachstellen",
+      "title": "Aktiv ausgenutzte Schwachstellen (CISA KEV) möglich, nicht verifiziert",
+      "description": "Anhand der erkannten Softwareversion sind Schwachstellen möglich, die laut CISA aktiv ausgenutzt werden. Die Zuordnung basiert auf Versionsangaben und ist nicht verifiziert.",
+      "recommendation": "Version verifizieren und umgehend patchen. Bis dahin Exponierung reduzieren und auf Kompromittierung prüfen."
+    },
+    "vuln_critical": {
+      "severity": "medium",
+      "category": "schwachstellen",
+      "title": "Kritische Schwachstellen (CVSS ab 9.0) möglich, nicht verifiziert",
+      "description": "Anhand der erkannten Softwareversion sind kritische Schwachstellen möglich. Die Zuordnung basiert auf Versionsangaben und ist nicht verifiziert.",
+      "recommendation": "Version verifizieren und gemäss Patch-Management priorisiert aktualisieren."
+    },
+    "vuln_high": {
+      "severity": "low",
+      "category": "schwachstellen",
+      "title": "Hohe Schwachstellen (CVSS 7.0 bis 8.9) möglich, nicht verifiziert",
+      "description": "Anhand der erkannten Softwareversion sind Schwachstellen mit hohem Schweregrad möglich. Nicht verifiziert.",
+      "recommendation": "Version verifizieren und im regulären Patch-Zyklus aktualisieren."
+    },
+    "vuln_other": {
+      "severity": "info",
+      "category": "schwachstellen",
+      "title": "Weitere bekannte Schwachstellen möglich, nicht verifiziert",
+      "description": "Anhand der erkannten Softwareversion sind Schwachstellen mit mittlerem oder tiefem Schweregrad möglich. Nicht verifiziert.",
+      "recommendation": "Im regulären Patch-Zyklus aktualisieren."
+    },
+    "spf_missing": {
+      "severity": "high",
+      "category": "dns_mail",
+      "title": "Kein SPF-Record",
+      "description": "Ohne SPF kann jeder Server E-Mails im Namen der Domain versenden. Das erleichtert Phishing und CEO-Fraud.",
+      "recommendation": "SPF-Record mit allen legitimen Absendern und \"-all\" publizieren. Für Domains ohne Mailversand: \"v=spf1 -all\"."
+    },
+    "spf_multiple": {
+      "severity": "high",
+      "category": "dns_mail",
+      "title": "Mehrere SPF-Records",
+      "description": "Mehrere SPF-Records führen zu einem permanenten Fehler (permerror), SPF wird damit wirkungslos.",
+      "recommendation": "Alle SPF-Einträge zu genau einem Record zusammenführen."
+    },
+    "spf_pass_all": {
+      "severity": "critical",
+      "category": "dns_mail",
+      "title": "SPF erlaubt allen Servern den Versand (+all)",
+      "description": "Der SPF-Record endet auf \"+all\" und autorisiert damit jeden Server im Internet.",
+      "recommendation": "\"+all\" durch \"-all\" ersetzen."
+    },
+    "spf_neutral_all": {
+      "severity": "medium",
+      "category": "dns_mail",
+      "title": "SPF ohne Schutzwirkung (?all)",
+      "description": "Mit \"?all\" macht SPF keine Aussage über nicht gelistete Server.",
+      "recommendation": "Auf \"-all\" (oder übergangsweise \"~all\") umstellen."
+    },
+    "spf_softfail": {
+      "severity": "low",
+      "category": "dns_mail",
+      "title": "SPF nur mit Softfail (~all)",
+      "description": "Nicht autorisierte Server werden nur markiert, nicht abgelehnt. In Kombination mit DMARC reject ist das vertretbar.",
+      "recommendation": "Nach Verifikation aller Absender auf \"-all\" umstellen."
+    },
+    "spf_no_all": {
+      "severity": "medium",
+      "category": "dns_mail",
+      "title": "SPF ohne abschliessenden all-Mechanismus",
+      "description": "Der SPF-Record hat weder \"all\" noch \"redirect\", nicht gelistete Server werden daher nicht abgelehnt.",
+      "recommendation": "Record mit \"-all\" abschliessen."
+    },
+    "spf_too_many_lookups": {
+      "severity": "medium",
+      "category": "dns_mail",
+      "title": "SPF überschreitet das Limit von 10 DNS-Lookups",
+      "description": "Mehr als 10 DNS-Lookups führen bei Empfängern zu einem permerror. SPF schlägt dann fehl.",
+      "recommendation": "Includes reduzieren oder SPF-Flattening einsetzen."
+    },
+    "dmarc_missing": {
+      "severity": "high",
+      "category": "dns_mail",
+      "title": "Kein DMARC-Record",
+      "description": "Ohne DMARC gibt es keine Richtlinie gegen gefälschte Absender und kein Reporting.",
+      "recommendation": "DMARC mit \"p=none\" und rua-Reporting starten, dann schrittweise auf \"p=reject\" erhöhen."
+    },
+    "dmarc_invalid": {
+      "severity": "high",
+      "category": "dns_mail",
+      "title": "Ungültiger DMARC-Record",
+      "description": "Der DMARC-Record ist mehrfach vorhanden oder syntaktisch fehlerhaft und wird von Empfängern ignoriert.",
+      "recommendation": "Genau einen gültigen Record unter _dmarc publizieren."
+    },
+    "dmarc_p_none": {
+      "severity": "medium",
+      "category": "dns_mail",
+      "title": "DMARC nur im Monitoring-Modus (p=none)",
+      "description": "Gefälschte E-Mails werden nur gemeldet, aber nicht abgewiesen.",
+      "recommendation": "Reports auswerten und auf \"p=quarantine\", danach \"p=reject\" erhöhen."
+    },
+    "dmarc_pct": {
+      "severity": "low",
+      "category": "dns_mail",
+      "title": "DMARC gilt nur für einen Teil der Mails (pct < 100)",
+      "description": "Die DMARC-Richtlinie wird nur auf einen Prozentsatz der Nachrichten angewendet.",
+      "recommendation": "pct auf 100 setzen oder den Tag entfernen."
+    },
+    "dmarc_no_rua": {
+      "severity": "low",
+      "category": "dns_mail",
+      "title": "DMARC ohne Aggregat-Reporting (rua)",
+      "description": "Ohne rua fehlen Rückmeldungen über Missbrauch und Fehlkonfigurationen.",
+      "recommendation": "rua-Adresse oder DMARC-Reporting-Dienst hinterlegen."
+    },
+    "dkim_not_found": {
+      "severity": "low",
+      "category": "dns_mail",
+      "title": "Kein DKIM-Schlüssel unter gängigen Selektoren gefunden",
+      "description": "Unter verbreiteten Selektoren wurde kein DKIM-Schlüssel gefunden. Ein individueller Selektor ist möglich, extern aber nicht feststellbar.",
+      "recommendation": "Sicherstellen, dass ausgehende Mails mit DKIM signiert werden."
+    },
+    "mta_sts_missing": {
+      "severity": "low",
+      "category": "dns_mail",
+      "title": "Kein MTA-STS",
+      "description": "Ohne MTA-STS können eingehende Mails per Downgrade-Angriff unverschlüsselt übertragen werden.",
+      "recommendation": "MTA-STS-Policy (mode: enforce) und TXT-Record _mta-sts publizieren."
+    },
+    "mta_sts_testing": {
+      "severity": "info",
+      "category": "dns_mail",
+      "title": "MTA-STS nur im Testmodus",
+      "description": "Die MTA-STS-Policy steht auf \"testing\" und wird nicht durchgesetzt.",
+      "recommendation": "Nach Auswertung der TLS-Reports auf \"enforce\" umstellen."
+    },
+    "tlsrpt_missing": {
+      "severity": "info",
+      "category": "dns_mail",
+      "title": "Kein SMTP-TLS-Reporting (TLS-RPT)",
+      "description": "Ohne TLS-RPT erfährt die Organisation nichts über fehlgeschlagene TLS-Zustellungen.",
+      "recommendation": "TXT-Record _smtp._tls mit rua-Adresse publizieren."
+    },
+    "caa_missing": {
+      "severity": "low",
+      "category": "dns_mail",
+      "title": "Kein CAA-Record",
+      "description": "Ohne CAA darf jede Zertifizierungsstelle Zertifikate für die Domain ausstellen.",
+      "recommendation": "CAA-Record mit den genutzten CAs publizieren."
+    },
+    "dnssec_missing": {
+      "severity": "low",
+      "category": "dns_mail",
+      "title": "DNSSEC nicht aktiviert",
+      "description": "Die DNS-Antworten der Domain sind nicht signiert und damit anfälliger für Manipulation.",
+      "recommendation": "DNSSEC beim DNS-Provider aktivieren und DS-Record beim Registrar hinterlegen."
+    },
+    "ns_single": {
+      "severity": "medium",
+      "category": "dns_mail",
+      "title": "Nur ein Nameserver",
+      "description": "Fällt der einzige Nameserver aus, ist die gesamte Domain nicht mehr erreichbar.",
+      "recommendation": "Mindestens zwei Nameserver in unterschiedlichen Netzen betreiben."
+    },
+    "wildcard_dns": {
+      "severity": "info",
+      "category": "dns_mail",
+      "title": "Wildcard-DNS aktiv",
+      "description": "Beliebige Subdomains lösen auf. Das erschwert die Inventarisierung und kann Subdomain-Missbrauch begünstigen.",
+      "recommendation": "Prüfen, ob der Wildcard-Eintrag nötig ist."
+    },
+    "tls_cert_expired": {
+      "severity": "high",
+      "category": "tls",
+      "title": "TLS-Zertifikat abgelaufen",
+      "description": "Das Zertifikat ist abgelaufen. Benutzer werden an Warnungen gewöhnt, und automatisierte Clients brechen ab oder ignorieren die Prüfung.",
+      "recommendation": "Zertifikat erneuern und Erneuerung automatisieren (ACME)."
+    },
+    "tls_cert_expiring": {
+      "severity": "medium",
+      "category": "tls",
+      "title": "TLS-Zertifikat läuft in weniger als 30 Tagen ab",
+      "description": "Das Zertifikat läuft bald ab.",
+      "recommendation": "Rechtzeitig erneuern und Ablauf überwachen."
+    },
+    "tls_cert_untrusted": {
+      "severity": "high",
+      "category": "tls",
+      "title": "TLS-Zertifikat nicht vertrauenswürdig (selbstsigniert oder unvollständige Kette)",
+      "description": "Das Zertifikat wird von Standard-Clients nicht akzeptiert. Das ermöglicht Man-in-the-Middle-Angriffe, weil Warnungen ignoriert werden.",
+      "recommendation": "Zertifikat einer öffentlichen CA einsetzen und die vollständige Kette ausliefern."
+    },
+    "tls_cert_hostname": {
+      "severity": "medium",
+      "category": "tls",
+      "title": "TLS-Zertifikat passt nicht zum Hostnamen",
+      "description": "Der Hostname ist nicht im Zertifikat enthalten. Häufig zeigt der DNS-Eintrag auf einen falschen oder geteilten Server.",
+      "recommendation": "Passendes Zertifikat ausstellen oder den verwaisten DNS-Eintrag entfernen."
+    },
+    "tls_weak_key": {
+      "severity": "medium",
+      "category": "tls",
+      "title": "Schwacher Zertifikatsschlüssel",
+      "description": "Der Schlüssel des Zertifikats ist kürzer als empfohlen (RSA < 2048 Bit).",
+      "recommendation": "Neues Zertifikat mit RSA 3072 oder ECDSA P-256 ausstellen."
+    },
+    "tls_weak_sig": {
+      "severity": "medium",
+      "category": "tls",
+      "title": "Veralteter Signaturalgorithmus (SHA-1/MD5)",
+      "description": "Das Zertifikat ist mit einem gebrochenen Hashverfahren signiert.",
+      "recommendation": "Zertifikat mit SHA-256 oder besser neu ausstellen."
+    },
+    "tls_10": {
+      "severity": "high",
+      "category": "tls",
+      "title": "TLS 1.0 aktiviert",
+      "description": "TLS 1.0 ist veraltet (RFC 8996) und anfällig für bekannte Angriffe.",
+      "recommendation": "TLS 1.0 deaktivieren, nur TLS 1.2 und 1.3 anbieten."
+    },
+    "tls_11": {
+      "severity": "medium",
+      "category": "tls",
+      "title": "TLS 1.1 aktiviert",
+      "description": "TLS 1.1 ist veraltet (RFC 8996).",
+      "recommendation": "TLS 1.1 deaktivieren, nur TLS 1.2 und 1.3 anbieten."
+    },
+    "tls_no_13": {
+      "severity": "low",
+      "category": "tls",
+      "title": "TLS 1.3 nicht unterstützt",
+      "description": "Der Server bietet kein TLS 1.3 an.",
+      "recommendation": "TLS 1.3 aktivieren."
+    },
+    "http_no_https": {
+      "severity": "high",
+      "category": "web",
+      "title": "Webseite nur über unverschlüsseltes HTTP erreichbar",
+      "description": "Die Seite ist per HTTP erreichbar, aber nicht per HTTPS. Daten werden unverschlüsselt übertragen.",
+      "recommendation": "HTTPS mit gültigem Zertifikat einrichten und HTTP umleiten."
+    },
+    "http_no_redirect": {
+      "severity": "medium",
+      "category": "web",
+      "title": "HTTP leitet nicht auf HTTPS um",
+      "description": "Die Seite wird über HTTP ausgeliefert, statt auf HTTPS umzuleiten.",
+      "recommendation": "Permanente Umleitung (301/308) von HTTP auf HTTPS einrichten."
+    },
+    "hsts_missing": {
+      "severity": "medium",
+      "category": "web",
+      "title": "HSTS fehlt",
+      "description": "Ohne Strict-Transport-Security können Verbindungen per SSL-Stripping auf HTTP herabgestuft werden.",
+      "recommendation": "Header \"Strict-Transport-Security: max-age=31536000; includeSubDomains\" setzen."
+    },
+    "hsts_short": {
+      "severity": "low",
+      "category": "web",
+      "title": "HSTS mit zu kurzer Laufzeit",
+      "description": "max-age ist kürzer als 180 Tage.",
+      "recommendation": "max-age auf mindestens 31536000 (1 Jahr) setzen."
+    },
+    "csp_missing": {
+      "severity": "low",
+      "category": "web",
+      "title": "Content-Security-Policy fehlt",
+      "description": "Ohne CSP fehlt eine wirksame Schutzschicht gegen Cross-Site-Scripting.",
+      "recommendation": "Restriktive Content-Security-Policy definieren."
+    },
+    "xfo_missing": {
+      "severity": "low",
+      "category": "web",
+      "title": "Schutz gegen Clickjacking fehlt",
+      "description": "Weder X-Frame-Options noch CSP frame-ancestors sind gesetzt.",
+      "recommendation": "\"X-Frame-Options: DENY\" oder \"frame-ancestors 'none'\" setzen."
+    },
+    "xcto_missing": {
+      "severity": "low",
+      "category": "web",
+      "title": "X-Content-Type-Options fehlt",
+      "description": "Browser können Inhalte per MIME-Sniffing falsch interpretieren.",
+      "recommendation": "\"X-Content-Type-Options: nosniff\" setzen."
+    },
+    "referrer_missing": {
+      "severity": "info",
+      "category": "web",
+      "title": "Referrer-Policy fehlt",
+      "description": "Ohne Referrer-Policy können URLs mit sensiblen Parametern an Drittseiten gelangen.",
+      "recommendation": "\"Referrer-Policy: strict-origin-when-cross-origin\" setzen."
+    },
+    "server_version": {
+      "severity": "low",
+      "category": "web",
+      "title": "Server gibt Softwareversion preis",
+      "description": "Der Server-Header enthält eine Versionsnummer. Angreifer können so gezielt passende Exploits wählen.",
+      "recommendation": "Versionsangaben im Server-Header entfernen."
+    },
+    "powered_by": {
+      "severity": "low",
+      "category": "web",
+      "title": "X-Powered-By gibt Technologie preis",
+      "description": "Der Header verrät eingesetzte Frameworks und Versionen.",
+      "recommendation": "Header X-Powered-By entfernen."
+    },
+    "cookie_insecure": {
+      "severity": "low",
+      "category": "web",
+      "title": "Cookies ohne Secure-, HttpOnly- oder SameSite-Flag",
+      "description": "Cookies ohne diese Flags können abgefangen, per Skript gelesen oder bei Cross-Site-Anfragen mitgesendet werden.",
+      "recommendation": "Session-Cookies mit Secure, HttpOnly und SameSite=Lax oder Strict setzen."
+    },
+    "securitytxt_missing": {
+      "severity": "info",
+      "category": "web",
+      "title": "Keine security.txt",
+      "description": "Sicherheitsforschende finden keinen Meldekanal für Schwachstellen (RFC 9116).",
+      "recommendation": "/.well-known/security.txt mit Contact und Expires publizieren."
+    },
+    "tls_interception": {
+      "severity": "info",
+      "category": "tls",
+      "title": "TLS-Prüfung durch SSL-Inspection verfälscht",
+      "description": "Das Zertifikat stammt von einem Proxy oder einer Firewall mit SSL-Inspection (z. B. FortiGate, Zscaler) im Netz, aus dem der Collector lief. Zertifikat und TLS-Versionen zeigen den Proxy, nicht den Server, und werden deshalb nicht bewertet.",
+      "recommendation": "Collector ausserhalb des Firmennetzes und ohne VPN erneut ausführen, z. B. über einen Handy-Hotspot."
+    },
+    "subdomain_takeover": {
+      "severity": "high",
+      "category": "dns_mail",
+      "title": "Möglicher Subdomain-Takeover (verwaister CNAME auf Cloud-Dienst)",
+      "description": "Eine Subdomain zeigt per CNAME auf einen Cloud-Dienst, dessen Zieladresse nicht mehr existiert. Wer die Zieladresse beim Anbieter neu registriert, kann unter der Subdomain eigene Inhalte ausliefern (Phishing, Cookie-Diebstahl). Ob die Übernahme tatsächlich möglich ist, hängt vom Anbieter ab und wurde nicht getestet.",
+      "recommendation": "DNS-Eintrag entfernen oder die Ressource beim Anbieter wieder anlegen. DNS-Einträge beim Abbau von Cloud-Diensten immer mit löschen."
+    },
+    "dangling_cname": {
+      "severity": "low",
+      "category": "dns_mail",
+      "title": "Verwaister DNS-Eintrag (CNAME zeigt ins Leere)",
+      "description": "Ein CNAME zeigt auf ein Ziel, das nicht mehr existiert. Das deutet auf lückenhafte DNS-Pflege hin und kann je nach Ziel übernommen werden.",
+      "recommendation": "Nicht mehr benötigte DNS-Einträge entfernen."
+    },
+    "lookalike_domains": {
+      "severity": "info",
+      "category": "dns_mail",
+      "title": "Ähnliche Domains sind registriert (Verwechslungsgefahr)",
+      "description": "Domains mit sehr ähnlicher Schreibweise sind registriert. Das können eigene Schutzregistrierungen, unbeteiligte Firmen oder Vorbereitungen für Phishing sein. Domains mit Mailserver (MX) können E-Mails versenden und empfangen.",
+      "recommendation": "Liste prüfen: eigene Domains dokumentieren, verdächtige beobachten und bei Missbrauch dem Registrar oder dem BACS melden."
+    },
+    "dmarc_sp_none": {
+      "severity": "low",
+      "category": "dns_mail",
+      "title": "DMARC schützt Subdomains nicht (sp=none)",
+      "description": "Die DMARC-Richtlinie gilt für die Hauptdomain, für Subdomains ist sie mit sp=none ausgeschaltet. Absender wie rechnung.<domain> lassen sich weiterhin fälschen.",
+      "recommendation": "sp auf quarantine oder reject setzen oder den Tag entfernen."
+    },
+    "spf_ptr": {
+      "severity": "low",
+      "category": "dns_mail",
+      "title": "SPF nutzt den veralteten ptr-Mechanismus",
+      "description": "Der ptr-Mechanismus ist laut RFC 7208 nicht mehr zu verwenden. Er ist langsam und unzuverlässig.",
+      "recommendation": "ptr durch ip4/ip6 oder include ersetzen."
+    },
+    "dkim_weak_key": {
+      "severity": "medium",
+      "category": "dns_mail",
+      "title": "DKIM-Schlüssel zu kurz (unter 2048 Bit)",
+      "description": "Ein DKIM-Schlüssel hat nur 1024 Bit oder weniger. Solche Schlüssel gelten nicht mehr als sicher, Signaturen könnten gefälscht werden.",
+      "recommendation": "Neuen Schlüssel mit 2048 Bit erzeugen und den alten Selektor entfernen."
+    },
+    "shared_infra": {
+      "severity": "info",
+      "category": "netzwerk",
+      "title": "Offene Dienste auf geteilter oder Anbieter-Infrastruktur (nicht bewertet)",
+      "description": "Die IP-Adresse gehört zu einem Hosting- oder SaaS-Anbieter und wird mit anderen Kunden geteilt. Offene Ports und mögliche Schwachstellen dort lassen sich dem geprüften Unternehmen nicht zuordnen und fliessen nicht in die Note ein.",
+      "recommendation": "Im Lieferantenmanagement den Anbieter selbst bewerten (Zertifizierungen, Sicherheitsnachweise)."
+    },
+    "ip_blocklisted": {
+      "severity": "high",
+      "category": "schwachstellen",
+      "title": "IP-Adresse steht auf einer Bedrohungsliste (Ursache nicht verifiziert)",
+      "description": "Die Adresse wird in mehreren öffentlichen Blocklisten als Quelle von Angriffen oder Spam geführt. Das kann auf ein kompromittiertes System hinweisen.",
+      "recommendation": "System auf Kompromittierung prüfen, ausgehenden Verkehr analysieren und nach Bereinigung die Austragung beantragen."
+    },
+    "third_party_exposed": {
+      "severity": "high",
+      "category": "netzwerk",
+      "title": "Kritischer Dienst oder Warnsignal auf geteilter oder Anbieter-Adresse (Zuordnung unbestätigt)",
+      "description": "Auf einer IP-Adresse, die vermutlich mit anderen Kunden geteilt wird oder einem Anbieter gehört, ist ein kritischer Dienst offen, oder es gibt Hinweise auf eine Kompromittierung. Ob das System zum geprüften Unternehmen gehört, lässt sich von aussen nicht sicher sagen.",
+      "recommendation": "Zuordnung klären: Gehört das System dem Unternehmen, den Dienst sofort vom Internet trennen. Gehört es dem Anbieter, diesen zur Stellungnahme auffordern. Danach das Finding hier markieren."
+    }
+  },
+  "dkim_selectors": [
+    "selector1",
+    "selector2",
+    "google",
+    "default",
+    "k1",
+    "k2",
+    "s1",
+    "s2",
+    "dkim",
+    "mail",
+    "smtp",
+    "mxvault",
+    "everlytickey1",
+    "zoho",
+    "protonmail",
+    "fm1",
+    "sig1",
+    "mandrill",
+    "hs1",
+    "cm"
+  ],
+  "common_subdomains": [
+    "www",
+    "mail",
+    "webmail",
+    "smtp",
+    "vpn",
+    "remote",
+    "portal",
+    "owa",
+    "autodiscover",
+    "sso",
+    "login",
+    "auth",
+    "api",
+    "dev",
+    "test",
+    "staging",
+    "intranet",
+    "extranet",
+    "ftp",
+    "sftp",
+    "cloud",
+    "files",
+    "git",
+    "gitlab",
+    "jira",
+    "confluence",
+    "citrix",
+    "rdweb",
+    "gateway",
+    "fw",
+    "mdm",
+    "shop",
+    "support",
+    "helpdesk",
+    "status",
+    "backup",
+    "monitor",
+    "grafana",
+    "scada",
+    "hmi"
+  ],
+  "cname_providers": {
+    "cloudfront.net": "AWS CloudFront",
+    "azurewebsites.net": "Azure App Service",
+    "azureedge.net": "Azure CDN",
+    "azurefd.net": "Azure Front Door",
+    "trafficmanager.net": "Azure Traffic Manager",
+    "akamaiedge.net": "Akamai",
+    "akamai.net": "Akamai",
+    "edgekey.net": "Akamai",
+    "fastly.net": "Fastly",
+    "cdn.cloudflare.net": "Cloudflare",
+    "github.io": "GitHub Pages",
+    "herokuapp.com": "Heroku",
+    "netlify.app": "Netlify",
+    "vercel-dns.com": "Vercel",
+    "myshopify.com": "Shopify",
+    "wixdns.net": "Wix",
+    "squarespace.com": "Squarespace",
+    "wpengine.com": "WP Engine",
+    "hubspot.net": "HubSpot",
+    "zendesk.com": "Zendesk",
+    "outlook.com": "Microsoft 365",
+    "office.com": "Microsoft 365",
+    "lync.com": "Microsoft 365",
+    "sharepoint.com": "Microsoft 365",
+    "googlehosted.com": "Google",
+    "ghs.googlehosted.com": "Google"
+  },
+  "interception_patterns": [
+    "^FGT?[0-9A-Z]{8,}$",
+    "fortinet",
+    "fortigate",
+    "zscaler",
+    "netskope",
+    "palo ?alto",
+    "sophos",
+    "check ?point",
+    "forcepoint",
+    "websense",
+    "blue ?coat",
+    "mcafee web gateway",
+    "skyhigh",
+    "barracuda",
+    "watchguard",
+    "sonicwall",
+    "cato networks",
+    "iboss",
+    "cisco umbrella",
+    "kaspersky",
+    "eset ssl",
+    "avast",
+    "bitdefender",
+    "untangle",
+    "smoothwall",
+    "lightspeed",
+    "securly",
+    "menlo security"
+  ],
+  "cookie_attributes": [
+    "path",
+    "domain",
+    "expires",
+    "max-age",
+    "secure",
+    "httponly",
+    "samesite",
+    "priority",
+    "partitioned"
+  ],
+  "grade_text": {
+    "A": "Sehr geringe sichtbare Angriffsfläche.",
+    "B": "Solide Aussensicht mit einzelnen Verbesserungspunkten.",
+    "C": "Durchschnittlich. Mehrere Schwächen sollten behoben werden.",
+    "D": "Deutliche Schwächen, zeitnaher Handlungsbedarf.",
+    "F": "Gravierende Schwächen, sofortiger Handlungsbedarf."
+  },
+  "glossary": {
+    "KEV": "Katalog der US-Behörde CISA mit Schwachstellen, die nachweislich aktiv ausgenutzt werden.",
+    "CVSS": "Skala von 0 bis 10 für den technischen Schweregrad einer Schwachstelle.",
+    "EPSS": "Wahrscheinlichkeit (0 bis 1), dass eine Schwachstelle in den nächsten 30 Tagen ausgenutzt wird.",
+    "SPF / DKIM / DMARC": "Drei DNS-Einträge, die zusammen verhindern, dass Fremde E-Mails im Namen der Domain versenden.",
+    "MTA-STS": "Erzwingt verschlüsselte Zustellung eingehender E-Mails.",
+    "HSTS": "Weist Browser an, eine Webseite nur noch verschlüsselt aufzurufen.",
+    "CSP": "Regelwerk einer Webseite, das eingeschleusten Schadcode im Browser blockiert.",
+    "DNSSEC / CAA": "Schutz der DNS-Einträge vor Manipulation bzw. Einschränkung, wer Zertifikate ausstellen darf.",
+    "CDN": "Vorgelagertes Netz eines Anbieters (z. B. Cloudflare). Dessen Adressen werden nicht dem geprüften Unternehmen angelastet.",
+    "Subdomain-Takeover": "Eine Subdomain zeigt auf einen gekündigten Cloud-Dienst. Wer den Dienst neu registriert, kontrolliert die Subdomain."
+  },
+  "takeover_providers": [
+    "azurewebsites.net",
+    "cloudapp.net",
+    "cloudapp.azure.com",
+    "trafficmanager.net",
+    "azureedge.net",
+    "azure-api.net",
+    "blob.core.windows.net",
+    "azurefd.net",
+    "elasticbeanstalk.com",
+    "s3.amazonaws.com",
+    "herokuapp.com",
+    "herokudns.com",
+    "github.io",
+    "netlify.app",
+    "pantheonsite.io",
+    "ghost.io",
+    "readme.io",
+    "surge.sh",
+    "bitbucket.io",
+    "zendesk.com",
+    "helpscoutdocs.com",
+    "unbouncepages.com",
+    "wordpress.com",
+    "myshopify.com",
+    "fastly.net",
+    "webflow.io",
+    "statuspage.io",
+    "uservoice.com",
+    "tumblr.com",
+    "strikinglydns.com",
+    "wpengine.com",
+    "kinsta.cloud",
+    "fly.dev",
+    "vercel.app",
+    "onrender.com"
+  ],
+  "lookalike": {
+    "max": 150,
+    "tlds": [
+      "com",
+      "net",
+      "org",
+      "ch",
+      "li",
+      "de",
+      "at",
+      "eu",
+      "io",
+      "co",
+      "info"
+    ],
+    "keywords": [
+      "login",
+      "portal",
+      "support",
+      "secure"
+    ]
+  },
+  "blocklist_url": "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt",
+  "refs": {
+    "labels": {
+      "ikt": "IKT-Minimalstandard (NIST CSF 1.1)",
+      "csf": "NIST CSF 2.0",
+      "iso": "ISO/IEC 27001:2022",
+      "iec": "IEC 62443-3-3"
+    },
+    "sets": {
+      "network": {
+        "ikt": [
+          "PR.AC-5",
+          "PR.PT-4"
+        ],
+        "csf": [
+          "PR.IR-01"
+        ],
+        "iso": [
+          "A.8.20",
+          "A.8.22"
+        ],
+        "iec": []
+      },
+      "remote": {
+        "ikt": [
+          "PR.AC-3",
+          "PR.MA-2"
+        ],
+        "csf": [
+          "PR.AA-03",
+          "PR.AA-05",
+          "PR.IR-01"
+        ],
+        "iso": [
+          "A.8.20",
+          "A.8.5",
+          "A.5.15"
+        ],
+        "iec": [
+          "SR 1.13",
+          "SR 5.2"
+        ]
+      },
+      "ics": {
+        "ikt": [
+          "PR.AC-5",
+          "PR.PT-4"
+        ],
+        "csf": [
+          "PR.IR-01"
+        ],
+        "iso": [
+          "A.8.22"
+        ],
+        "iec": [
+          "SR 5.1",
+          "SR 5.2",
+          "SR 1.13"
+        ]
+      },
+      "vuln": {
+        "ikt": [
+          "ID.RA-1",
+          "PR.IP-12",
+          "DE.CM-8"
+        ],
+        "csf": [
+          "ID.RA-01",
+          "PR.PS-02"
+        ],
+        "iso": [
+          "A.8.8"
+        ],
+        "iec": []
+      },
+      "mail": {
+        "ikt": [
+          "PR.DS-2"
+        ],
+        "csf": [
+          "PR.DS-02"
+        ],
+        "iso": [
+          "A.5.14",
+          "A.8.21"
+        ],
+        "iec": []
+      },
+      "dns": {
+        "ikt": [
+          "PR.PT-4"
+        ],
+        "csf": [
+          "PR.IR-01",
+          "PR.PS-01"
+        ],
+        "iso": [
+          "A.8.21",
+          "A.8.9"
+        ],
+        "iec": []
+      },
+      "tls": {
+        "ikt": [
+          "PR.DS-2"
+        ],
+        "csf": [
+          "PR.DS-02"
+        ],
+        "iso": [
+          "A.8.24"
+        ],
+        "iec": []
+      },
+      "web": {
+        "ikt": [
+          "PR.IP-1"
+        ],
+        "csf": [
+          "PR.PS-01"
+        ],
+        "iso": [
+          "A.8.9",
+          "A.8.26"
+        ],
+        "iec": []
+      },
+      "disclosure": {
+        "ikt": [
+          "RS.AN-5"
+        ],
+        "csf": [
+          "ID.RA-08"
+        ],
+        "iso": [
+          "A.8.8"
+        ],
+        "iec": []
+      },
+      "supplier": {
+        "ikt": [
+          "ID.SC-2"
+        ],
+        "csf": [
+          "GV.SC-04"
+        ],
+        "iso": [
+          "A.5.19",
+          "A.5.21"
+        ],
+        "iec": []
+      },
+      "incident": {
+        "ikt": [
+          "DE.CM-1",
+          "DE.AE-2",
+          "RS.AN-1"
+        ],
+        "csf": [
+          "DE.CM-01",
+          "DE.AE-02"
+        ],
+        "iso": [
+          "A.8.16",
+          "A.5.25",
+          "A.5.26"
+        ],
+        "iec": []
+      },
+      "threat": {
+        "ikt": [
+          "ID.RA-2",
+          "ID.RA-3"
+        ],
+        "csf": [
+          "ID.RA-02",
+          "ID.RA-03"
+        ],
+        "iso": [
+          "A.5.7"
+        ],
+        "iec": []
+      }
+    },
+    "map": [
+      [
+        "^port:ics$",
+        "ics"
+      ],
+      [
+        "^ics_device",
+        "ics"
+      ],
+      [
+        "^port:(remote_access|vpn|vpn_legacy|ssh)$",
+        "remote"
+      ],
+      [
+        "^port:",
+        "network"
+      ],
+      [
+        "^(shared_infra|third_party)",
+        "supplier"
+      ],
+      [
+        "^(host_comp|ip_block)",
+        "incident"
+      ],
+      [
+        "^(vuln_|eol_)",
+        "vuln"
+      ],
+      [
+        "^lookalike",
+        "threat"
+      ],
+      [
+        "^(spf|dmarc|dkim|mta_sts|tlsrpt)",
+        "mail"
+      ],
+      [
+        "^(caa|dnssec|ns_|wildcard|subdomain_takeover|dangling)",
+        "dns"
+      ],
+      [
+        "^(tls_|http_no_|hsts_)",
+        "tls"
+      ],
+      [
+        "^securitytxt",
+        "disclosure"
+      ],
+      [
+        "",
+        "web"
+      ]
+    ]
+  },
+  "effort": {
+    "labels": {
+      "S": "klein",
+      "M": "mittel",
+      "L": "gross"
+    },
+    "map": [
+      [
+        "^port:ics$",
+        "L"
+      ],
+      [
+        "^port:",
+        "M"
+      ],
+      [
+        "^dmarc_p_none",
+        "L"
+      ],
+      [
+        "^csp_missing",
+        "L"
+      ],
+      [
+        "^(spf_|dmarc_|caa_|tlsrpt|securitytxt|hsts|xcto|xfo|referrer|server_version|powered_by|tls_cert_exp|dangling|subdomain_takeover|ns_|wildcard)",
+        "S"
+      ],
+      [
+        "",
+        "M"
+      ]
+    ]
+  },
+  "vendors": {
+    "mx": [
+      [
+        "mail.protection.outlook.com",
+        "Microsoft 365",
+        "E-Mail"
+      ],
+      [
+        "google.com",
+        "Google Workspace",
+        "E-Mail"
+      ],
+      [
+        "googlemail.com",
+        "Google Workspace",
+        "E-Mail"
+      ],
+      [
+        "pphosted.com",
+        "Proofpoint",
+        "E-Mail-Security"
+      ],
+      [
+        "ppe-hosted.com",
+        "Proofpoint Essentials",
+        "E-Mail-Security"
+      ],
+      [
+        "mimecast.com",
+        "Mimecast",
+        "E-Mail-Security"
+      ],
+      [
+        "messagelabs.com",
+        "Broadcom Email Security",
+        "E-Mail-Security"
+      ],
+      [
+        "barracudanetworks.com",
+        "Barracuda",
+        "E-Mail-Security"
+      ],
+      [
+        "hornetsecurity.com",
+        "Hornetsecurity",
+        "E-Mail-Security"
+      ],
+      [
+        "trendmicro.com",
+        "Trend Micro Email Security",
+        "E-Mail-Security"
+      ],
+      [
+        "trendmicro.eu",
+        "Trend Micro Email Security",
+        "E-Mail-Security"
+      ],
+      [
+        "iphmx.com",
+        "Cisco Secure Email",
+        "E-Mail-Security"
+      ],
+      [
+        "mailcontrol.com",
+        "Forcepoint Email",
+        "E-Mail-Security"
+      ],
+      [
+        "seppmail.cloud",
+        "SEPPmail.cloud",
+        "E-Mail-Security"
+      ],
+      [
+        "infomaniak.ch",
+        "Infomaniak",
+        "E-Mail"
+      ],
+      [
+        "infomaniak.com",
+        "Infomaniak",
+        "E-Mail"
+      ],
+      [
+        "hostpoint.ch",
+        "Hostpoint",
+        "E-Mail"
+      ],
+      [
+        "cyon.ch",
+        "cyon",
+        "E-Mail"
+      ],
+      [
+        "metanet.ch",
+        "METANET",
+        "E-Mail"
+      ],
+      [
+        "green.ch",
+        "green.ch",
+        "E-Mail"
+      ],
+      [
+        "protonmail.ch",
+        "Proton Mail",
+        "E-Mail"
+      ],
+      [
+        "zoho.com",
+        "Zoho Mail",
+        "E-Mail"
+      ],
+      [
+        "zoho.eu",
+        "Zoho Mail",
+        "E-Mail"
+      ],
+      [
+        "mx.cloudflare.net",
+        "Cloudflare Email Routing",
+        "E-Mail"
+      ],
+      [
+        "mailbox.org",
+        "mailbox.org",
+        "E-Mail"
+      ],
+      [
+        "kundenserver.de",
+        "IONOS",
+        "E-Mail"
+      ],
+      [
+        "ionos.de",
+        "IONOS",
+        "E-Mail"
+      ],
+      [
+        "ovh.net",
+        "OVH",
+        "E-Mail"
+      ]
+    ],
+    "spf": [
+      [
+        "spf.protection.outlook.com",
+        "Microsoft 365",
+        "E-Mail"
+      ],
+      [
+        "_spf.google.com",
+        "Google Workspace",
+        "E-Mail"
+      ],
+      [
+        "sendgrid.net",
+        "Twilio SendGrid",
+        "E-Mail-Versand"
+      ],
+      [
+        "mailgun.org",
+        "Mailgun",
+        "E-Mail-Versand"
+      ],
+      [
+        "amazonses.com",
+        "Amazon SES",
+        "E-Mail-Versand"
+      ],
+      [
+        "servers.mcsv.net",
+        "Mailchimp",
+        "Marketing"
+      ],
+      [
+        "mandrillapp.com",
+        "Mailchimp Transactional",
+        "E-Mail-Versand"
+      ],
+      [
+        "_spf.salesforce.com",
+        "Salesforce",
+        "CRM"
+      ],
+      [
+        "exacttarget.com",
+        "Salesforce Marketing Cloud",
+        "Marketing"
+      ],
+      [
+        "hubspotemail.net",
+        "HubSpot",
+        "Marketing"
+      ],
+      [
+        "mail.zendesk.com",
+        "Zendesk",
+        "Support"
+      ],
+      [
+        "sendinblue.com",
+        "Brevo",
+        "Marketing"
+      ],
+      [
+        "brevo.com",
+        "Brevo",
+        "Marketing"
+      ],
+      [
+        "freshdesk.com",
+        "Freshdesk",
+        "Support"
+      ],
+      [
+        "mktomail.com",
+        "Adobe Marketo",
+        "Marketing"
+      ],
+      [
+        "mailjet.com",
+        "Mailjet",
+        "E-Mail-Versand"
+      ],
+      [
+        "crsend.com",
+        "CleverReach",
+        "Marketing"
+      ],
+      [
+        "mtasv.net",
+        "Postmark",
+        "E-Mail-Versand"
+      ],
+      [
+        "atlassian.net",
+        "Atlassian",
+        "Zusammenarbeit"
+      ],
+      [
+        "pphosted.com",
+        "Proofpoint",
+        "E-Mail-Security"
+      ],
+      [
+        "mimecast.com",
+        "Mimecast",
+        "E-Mail-Security"
+      ],
+      [
+        "hornetsecurity.com",
+        "Hornetsecurity",
+        "E-Mail-Security"
+      ],
+      [
+        "seppmail.cloud",
+        "SEPPmail.cloud",
+        "E-Mail-Security"
+      ],
+      [
+        "infomaniak.ch",
+        "Infomaniak",
+        "E-Mail"
+      ],
+      [
+        "hostpoint.ch",
+        "Hostpoint",
+        "E-Mail"
+      ],
+      [
+        "cyon.ch",
+        "cyon",
+        "E-Mail"
+      ],
+      [
+        "zoho.com",
+        "Zoho Mail",
+        "E-Mail"
+      ],
+      [
+        "zoho.eu",
+        "Zoho Mail",
+        "E-Mail"
+      ]
+    ],
+    "ns": [
+      [
+        "\\.cloudflare\\.com$",
+        "Cloudflare",
+        "DNS"
+      ],
+      [
+        "\\.awsdns-\\d+\\.",
+        "Amazon Route 53",
+        "DNS"
+      ],
+      [
+        "\\.azure-dns\\.",
+        "Azure DNS",
+        "DNS"
+      ],
+      [
+        "\\.nsone\\.net$",
+        "NS1",
+        "DNS"
+      ],
+      [
+        "\\.googledomains\\.com$|^ns-cloud-.*\\.googledomains\\.com$",
+        "Google Cloud DNS",
+        "DNS"
+      ],
+      [
+        "\\.infomaniak\\.(ch|com)$",
+        "Infomaniak",
+        "DNS"
+      ],
+      [
+        "\\.hostpoint\\.ch$",
+        "Hostpoint",
+        "DNS"
+      ],
+      [
+        "\\.cyon\\.(ch|net)$",
+        "cyon",
+        "DNS"
+      ],
+      [
+        "\\.metanet\\.ch$",
+        "METANET",
+        "DNS"
+      ],
+      [
+        "\\.green\\.ch$",
+        "green.ch",
+        "DNS"
+      ],
+      [
+        "\\.ui-dns\\.",
+        "IONOS",
+        "DNS"
+      ],
+      [
+        "\\.ovh\\.net$",
+        "OVH",
+        "DNS"
+      ],
+      [
+        "\\.hetzner\\.",
+        "Hetzner",
+        "DNS"
+      ],
+      [
+        "\\.digitalocean\\.com$",
+        "DigitalOcean",
+        "DNS"
+      ],
+      [
+        "\\.domaincontrol\\.com$",
+        "GoDaddy",
+        "DNS"
+      ],
+      [
+        "\\.registrar-servers\\.com$",
+        "Namecheap",
+        "DNS"
+      ],
+      [
+        "\\.akam\\.net$",
+        "Akamai Edge DNS",
+        "DNS"
+      ],
+      [
+        "\\.ultradns\\.",
+        "UltraDNS",
+        "DNS"
+      ],
+      [
+        "\\.switch\\.ch$",
+        "SWITCH",
+        "DNS"
+      ],
+      [
+        "\\.swisscom\\.",
+        "Swisscom",
+        "DNS"
+      ],
+      [
+        "\\.novatrend\\.ch$",
+        "Novatrend",
+        "DNS"
+      ],
+      [
+        "\\.hosttech\\.",
+        "hosttech",
+        "DNS"
+      ],
+      [
+        "\\.gandi\\.net$",
+        "Gandi",
+        "DNS"
+      ]
+    ],
+    "txt": [
+      [
+        "^MS=ms",
+        "Microsoft 365",
+        "Zusammenarbeit"
+      ],
+      [
+        "^google-site-verification=",
+        "Google (Search Console / Workspace)",
+        "Web"
+      ],
+      [
+        "^facebook-domain-verification=",
+        "Meta Business",
+        "Marketing"
+      ],
+      [
+        "^atlassian-domain-verification=",
+        "Atlassian",
+        "Zusammenarbeit"
+      ],
+      [
+        "^apple-domain-verification=",
+        "Apple Business",
+        "Geräteverwaltung"
+      ],
+      [
+        "^docusign=",
+        "DocuSign",
+        "Signatur"
+      ],
+      [
+        "^adobe-idp-site-verification=",
+        "Adobe",
+        "Dokumente"
+      ],
+      [
+        "^adobe-sign-verification=",
+        "Adobe Acrobat Sign",
+        "Signatur"
+      ],
+      [
+        "^stripe-verification=",
+        "Stripe",
+        "Zahlung"
+      ],
+      [
+        "^ZOOM_verify_",
+        "Zoom",
+        "Kommunikation"
+      ],
+      [
+        "^onetrust-domain-verification=",
+        "OneTrust",
+        "Compliance"
+      ],
+      [
+        "^miro-verification=",
+        "Miro",
+        "Zusammenarbeit"
+      ],
+      [
+        "^openai-domain-verification=",
+        "OpenAI",
+        "KI"
+      ],
+      [
+        "^anthropic-domain-verification",
+        "Anthropic",
+        "KI"
+      ],
+      [
+        "^slack-domain-verification=",
+        "Slack",
+        "Kommunikation"
+      ],
+      [
+        "^dropbox-domain-verification=",
+        "Dropbox",
+        "Dateiablage"
+      ],
+      [
+        "^notion-domain-verification=",
+        "Notion",
+        "Zusammenarbeit"
+      ],
+      [
+        "^teamviewer-sso-verification=",
+        "TeamViewer",
+        "Fernwartung"
+      ],
+      [
+        "^cisco-ci-domain-verification=|^webexdomainverification",
+        "Cisco Webex",
+        "Kommunikation"
+      ],
+      [
+        "^hubspot-(developer|domain)-verification",
+        "HubSpot",
+        "Marketing"
+      ],
+      [
+        "^have-i-been-pwned-verification=",
+        "Have I Been Pwned (Domain-Monitoring)",
+        "Security"
+      ],
+      [
+        "^knowbe4-site-verification=",
+        "KnowBe4",
+        "Security"
+      ],
+      [
+        "^mongodb-site-verification=",
+        "MongoDB Atlas",
+        "Cloud"
+      ],
+      [
+        "^amazonses:",
+        "Amazon SES",
+        "E-Mail-Versand"
+      ],
+      [
+        "^status-page-domain-verification=",
+        "Atlassian Statuspage",
+        "Betrieb"
+      ],
+      [
+        "^logmein-verification-code=",
+        "GoTo / LogMeIn",
+        "Fernwartung"
+      ],
+      [
+        "^citrix-verification-code=",
+        "Citrix",
+        "Fernzugriff"
+      ],
+      [
+        "^canva-site-verification=",
+        "Canva",
+        "Marketing"
+      ],
+      [
+        "^jamf-site-verification=",
+        "Jamf",
+        "Geräteverwaltung"
+      ],
+      [
+        "^_?okta-?verification",
+        "Okta",
+        "Identität"
+      ],
+      [
+        "^duo_sso_verification=",
+        "Cisco Duo",
+        "Identität"
+      ],
+      [
+        "^1password-site-verification=",
+        "1Password",
+        "Passwortverwaltung"
+      ],
+      [
+        "^wiz-domain-verification",
+        "Wiz",
+        "Cloud-Security"
+      ]
+    ]
+  },
+  "unconfirmed": [
+    "^vuln_",
+    "^eol_product$",
+    "^subdomain_takeover$",
+    "^ip_blocklisted$",
+    "^third_party_exposed$"
+  ],
+  "cdn_asn_patterns": [
+    "^CLOUDFLARE",
+    "^AKAMAI(?!-LINODE)",
+    "^FASTLY",
+    "^INCAPSULA",
+    "^IMPERVA",
+    "^SUCURI",
+    "^EDGECAST",
+    "^CDN77",
+    "^BUNNY",
+    "^STACKPATH",
+    "^KEYCDN"
+  ],
+  "sla": {
+    "default": {
+      "critical": 7,
+      "high": 30,
+      "medium": 90,
+      "low": 180
+    },
+    "map": [
+      [
+        "^port:ics$|^ics_device|^host_compromised",
+        2
+      ],
+      [
+        "^port:remote_access$",
+        2
+      ],
+      [
+        "^vuln_kev",
+        15
+      ],
+      [
+        "^tls_cert_expired",
+        7
+      ],
+      [
+        "^tls_cert_expiring",
+        14
+      ],
+      [
+        "^subdomain_takeover",
+        14
+      ]
+    ]
+  }
+}
