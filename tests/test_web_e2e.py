@@ -242,6 +242,9 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         # Statt einer langen Seite: Reiter unter der Note. Der Befehl für den eigenen Rechner steht zuoberst in der Übersicht.
         assert page.evaluate("document.querySelector('#report .hero').nextElementSibling.className") == "rtabs"
         assert page.locator(".rtab").all_inner_texts()[0] == "Übersicht" and page.is_visible("#tab-overview") and page.is_hidden("#tab-findings")
+        # Jeder Reiter und jede Funktion auf der Startseite hat ein Icon
+        assert page.locator(".rtab .ico").count() == page.locator(".rtab").count()
+        assert page.locator("[data-ico]").count() == page.locator("[data-ico] > .ico").count() >= 10 and page.is_hidden(".feats")
         assert page.is_visible("#report #step2") and page.evaluate("document.querySelector('#tab-overview').firstElementChild.id") == "step2"
         page.click(".tab[data-os=mac]")
         cmd = page.inner_text("#cmd-text")
@@ -336,6 +339,7 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         rep.on("console", lambda m: errors.append("report: " + m.text) if m.type == "error" else None)
         rep.goto(html_path.as_uri())
         rep.wait_for_selector(".hero")
+        assert rep.locator(".rtab .ico").count() == rep.locator(".rtab").count() > 0
         assert rep.locator(".ring-grade").text_content() in "ABCDF" and rep.locator("select[data-triage]").count() == 0
         assert "Fehlalarm" in rep.inner_text("#findings")
         rep.close()
