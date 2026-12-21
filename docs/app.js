@@ -118,13 +118,13 @@
     });
     return { scope: strs(active.scope, 32, 15).filter(function (ip) { return allowed.indexOf(ip) >= 0; }), top_ports: str(active.top_ports, 40), hosts: hosts };
   }
-  // Eigene Adressen der Domain: ohne CDN, geteilte Server und Adressen von Drittanbietern
+  // Eigene Adressen der Domain: ohne CDN, geteilte Server, Shared Hosting und Adressen von Drittanbietern
   function ownIps(r) {
-    var provider = {}, own = [];
+    var provider = {}, own = [], hosting = ECEngine.hostingIps(r, state.rules);
     (r.hosts || []).forEach(function (h) { (h.ips || []).forEach(function (ip) { if (h.provider) provider[ip] = true; }); });
     Object.keys(r.ips || {}).sort().forEach(function (ip) {
       var rec = r.ips[ip] || {};
-      if (!ECCollect.isPublicIp(ip) || rec.cdn || (rec.shared && !rec.manual) || (provider[ip] && !rec.manual)) return;
+      if (!ECCollect.isPublicIp(ip) || rec.cdn || hosting[ip] || (rec.shared && !rec.manual) || (provider[ip] && !rec.manual)) return;
       own.push(ip);
     });
     return own.slice(0, 32);
