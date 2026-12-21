@@ -151,7 +151,7 @@
         " seit dem Scan vom " + fmtDate(opts.diff.since, true) + "</button>" : "") + "</div>" + '<div class="hero-cats">' + cats + "</div></section>";
   }
 
-  function renderSummary(r, rules, opts) {
+  function renderSummary(r, rules, opts, messages) {
     var s = r.score, act = byPriority(actionable(r));
     var top = act.slice(0, 3).map(function (f) {
       return "<li><b>" + esc(f.title) + "</b> (" + esc(rules.severity_labels[f.severity]) + ", " + f.assets.length + " betroffen). " + esc(f.recommendation) + "</li>";
@@ -174,6 +174,7 @@
         " <span class='muted small'>Eigene Heuristik, keine Prognose.</span></p>";
     }
     if (quick) html += "<h3>Schnell umsetzbar</h3><ul>" + quick + "</ul>";
+    if (messages.length) html += "<h3>Hoster oder Betreiber fragen</h3><p>Einiges davon kann nur der Betreiber des Servers beantworten oder ändern. Die Fragen dazu sind schon formuliert.</p>" + messageLink(messages, messages[0].ip);
     if (unchecked.length) html += '<p class="muted small">Nicht geprüft: ' + esc(unchecked.join(", ")) + ".</p>";
     html += renderDiffBox(opts.diff);
     return html + "</section>";
@@ -391,6 +392,11 @@
   }
 
   // ------------------------------------------------------------ Offene Ports je Server: was ist das, ist es gefährlich
+  function hostsByIp(r) {
+    var out = {};
+    (r.hosts || []).forEach(function (h) { (h.ips || []).forEach(function (ip) { (out[ip] = out[ip] || []).push(h.name); }); });
+    return out;
+  }
   function portRows(ports, products, hosted, rules) {
     var help = rules.port_help || {}, why = help.why || {}, order = rules.severity_order.concat(["check", "unknown", "ok"]);
     order.splice(order.indexOf("info"), 1); order.push("info");
@@ -401,9 +407,8 @@
                why: soft ? why.hosting : pr ? why[pr.group] : why[other ? other.danger : "unknown"] };
     }).sort(function (a, b) { return order.indexOf(a.level) - order.indexOf(b.level) || a.port - b.port; });
   }
-  function renderPorts(r, rules) {
-    var help = rules.port_help || {}, danger = help.danger || {}, active = (r.active && r.active.hosts) || {}, hosting = r.hosting || {}, hosts = {};
-    (r.hosts || []).forEach(function (h) { (h.ips || []).forEach(function (ip) { (hosts[ip] = hosts[ip] || []).push(h.name); }); });
+  function renderPorts(r, rules, messages) {
+    var help = rules.port_help || {}, danger = help.danger || {}, active = (r.active && r.active.hosts) || {}, hosting = r.hosting || {}, hosts = hostsByIp(r);
     var total = 0, none = [], failed = [], list = [];
     Object.keys(r.ips || {}).concat(Object.keys(active)).filter(function (ip, i, all) { return all.indexOf(ip) === i; }).forEach(function (ip) {
       var rec = (r.ips || {})[ip] || {}, seen = {}, products = {};
@@ -430,7 +435,7 @@
       var sum = order.filter(function (s) { return n[s] && s !== "info"; }).map(function (s) { return n[s] + " " + rules.severity_labels[s].toLowerCase(); });
       if (n.check || n.unknown) sum.push(((n.check || 0) + (n.unknown || 0)) + " abzuklären");
       return "<div class='srv'><h3><span class='mono'>" + esc(x.ip) + "</span> <span class='muted small'>" + esc(x.names.slice(0, 4).join(", ")) + (x.names.length > 4 ? " +" + (x.names.length - 4) : "") + "</span></h3>" +
-        "<p class='small'>" + x.rows.length + (x.rows.length === 1 ? " offener Port" : " offene Ports") + (sum.length ? ": " + esc(sum.join(", ")) : ", nichts Auffälliges") + (note ? " <span class='muted'>(" + esc(note) + ")</span>" : "") + "</p>" +
+        "<p class='small'>" + x.rows.length + (x.rows.length === 1 ? " offener Port" : " offene Ports") + (sum.length ? ": " + esc(sum.join(", ")) : ", nichts Auffälliges") + (note ? " <span class='muted'>(" + esc(note) + ")</span>" : "") + "</p>" + messageLink(messages, x.ip) +
         table(["Port", "Was ist das?", "Gefährlich?"], x.rows.map(function (p) {
           var c = p.level === "check" || p.level === "unknown" ? "na" : p.level === "info" ? "ok" : p.level;
           return "<tr><td class='mono'><b>" + esc(p.port) + "</b></td><td><b>" + esc(p.service) + "</b>" + (p.product ? " <span class='muted small'>" + esc(p.product) + "</span>" : "") + "<div class='small'>" + esc(p.what || "") +
@@ -465,7 +470,7 @@
       cvss === null && epss === null ? "unknown" : cvss >= help.first_cvss || epss >= help.first_epss ? "first" : cvss >= help.check_cvss ? "check" : "low";
     return { id: id, sw: sw, level: level, cvss: cvss, epss: epss, text: text, ransomware: x.ransomware, fixed: fixed, title: effect ? effect[1] : (help.cwe || {})[x.cwe] || help.other };
   }
-  function renderCves(r, rules) {
+  function renderCves(r, rules, messages) {
     var help = rules.cve_help, cves = r.cves || {}, hosting = r.hosting || {}, all = {}, SHOW = 12;
     if (!help) return { html: "", total: 0 };
     var order = ["kev", "first", "check", "low", "unknown", "fixed", "client", "disputed"];
@@ -477,8 +482,7 @@
         esc(l.why + (x.fixed ? " " + x.fixed + "." : "") + (x.level === "kev" && x.ransomware ? " Auch durch Ransomware-Gruppen." : "")) + "</div><div class='small muted'>" +
         esc([x.cvss !== null ? "Schwere " + x.cvss.toFixed(1) + " von 10" : "", pct ? "Angriff in 30 Tagen: " + pct : ""].filter(Boolean).join(" · ")) + "</div></td></tr>";
     }
-    var hosts = {}, list = [];
-    (r.hosts || []).forEach(function (h) { (h.ips || []).forEach(function (ip) { (hosts[ip] = hosts[ip] || []).push(h.name); }); });
+    var hosts = hostsByIp(r), list = [];
     Object.keys(r.ips || {}).forEach(function (ip) {
       var rec = r.ips[ip], sw = softwareOf(rec.cpes, help);
       if (rec.cdn || !(rec.vulns || []).length) return;
@@ -499,10 +503,97 @@
       }).join("");
       return "<div class='srv cve'><h3><span class='mono'>" + esc(x.ip) + "</span> <span class='muted small'>" + esc(x.names.slice(0, 4).join(", ")) + (x.names.length > 4 ? " +" + (x.names.length - 4) : "") + "</span></h3>" +
         "<p class='small'>" + x.rows.length + (x.rows.length === 1 ? " mögliche Schwachstelle: " : " mögliche Schwachstellen: ") + esc(order.filter(function (l) { return n[l]; }).map(function (l) { return n[l] + " " + help.levels[l].label.charAt(0).toLowerCase() + help.levels[l].label.slice(1); }).join(", ")) +
-        (note ? " <span class='muted'>(" + esc(note) + ")</span>" : "") + "</p>" + hints + table(head, x.rows.slice(0, SHOW).map(row).join("")) +
+        (note ? " <span class='muted'>(" + esc(note) + ")</span>" : "") + "</p>" + messageLink(messages, x.ip) + hints + table(head, x.rows.slice(0, SHOW).map(row).join("")) +
         (x.rows.length > SHOW ? "<details class='more-rows'><summary>" + (x.rows.length - SHOW) + " weitere anzeigen</summary>" + table(head, x.rows.slice(SHOW).map(row).join("")) + "</details>" : "") + "</div>";
     }).join("");
     return { html: section("cves", "Mögliche Schwachstellen (" + total + ")", body, true), total: total };
+  }
+
+  // ------------------------------------------------------------ Nachricht an den Hoster: Fragen je Server, fertig zum Kopieren
+  function hostMessages(r, rules) {
+    var t = rules.host_message, help = rules.cve_help, hosting = r.hosting || {}, active = (r.active && r.active.hosts) || {}, hosts = hostsByIp(r), m = r.meta, out = [];
+    if (!t || !help) return out;
+    var viaProvider = {}, own = {};
+    (r.hosts || []).forEach(function (h) { (h.ips || []).forEach(function (ip) { (h.provider ? viaProvider : own)[ip] = true; }); });
+    function fill(text, v) { return text.replace(/\{(\w+)\}/g, function (all, k) { return v[k] === undefined ? all : v[k]; }); }
+    function few(list, max) { return list.slice(0, max).join(", ") + (list.length > max ? " und " + (list.length - max) + " weitere" : ""); }
+    function marked(id) { return r.findings.some(function (f) { return f.id === id && f.triage; }); }
+    Object.keys(r.ips || {}).concat(Object.keys(active)).filter(function (ip, i, all) { return all.indexOf(ip) === i; }).forEach(function (ip) {
+      var rec = (r.ips || {})[ip] || {}, names = hosts[ip] || [], hosted = !!hosting[ip], ask = [];
+      // Bei CDN und SaaS-Anbietern (z. B. Microsoft 365) gibt es keinen Hoster, der solche Fragen beantwortet
+      if (rec.cdn || (viaProvider[ip] && !own[ip] && !rec.manual && !active[ip])) return;
+      var hits = {};
+      r.findings.forEach(function (f) {
+        var on = f.triage ? [] : f.assets.map(function (a) { return a.asset; }).filter(function (a) { return a === ip || names.indexOf(a) >= 0; });
+        if (on.length) hits[f.id] = on;
+      });
+      // Auf geteilten Adressen stecken Alarmzeichen in einem Sammel-Finding
+      if (hits.third_party_exposed && rec.blocklisted) hits.ip_blocklisted = [ip];
+      if (hits.third_party_exposed && (rec.tags || []).some(function (x) { return rules.tags[x] === "host_compromised"; })) hits.host_compromised = [ip];
+      function askFindings(list) {
+        list.forEach(function (q) {
+          var assets = [];
+          Object.keys(hits).forEach(function (id) { if (new RegExp(q[0]).test(id)) hits[id].forEach(function (a) { if (assets.indexOf(a) < 0) assets.push(a); }); });
+          if (assets.length) ask.push(fill(q[1], { ip: ip, assets: few(assets, 4) }));
+        });
+      }
+      askFindings(t.alarms);
+
+      var ports = {}, groups = t.ports.map(function () { return []; });
+      (rec.ports || []).concat((active[ip] || []).map(function (s) { return s.port; })).forEach(function (p) { if (parseInt(p, 10) > 0) ports[parseInt(p, 10)] = true; });
+      portRows(Object.keys(ports).map(Number), {}, hosting[ip], rules).forEach(function (p) {
+        var pr = rules.ports[String(p.port)], key = pr ? pr.group : p.level;
+        if (["critical", "high", "medium", "unknown"].indexOf(p.level) < 0 || marked("port_" + p.port)) return;
+        if (hosted && (rules.hosting.panel_ports.indexOf(p.port) >= 0 || t.hosting_skip.indexOf(key) >= 0)) return;     // gehört beim Hosting zum Angebot
+        for (var i = 0; i < t.ports.length; i++) {
+          if (new RegExp(t.ports[i][0]).test(key) || t.ports[i][0] === "^" + p.port + "$") { groups[i].push("Port " + p.port + (pr ? " (" + p.service.replace(/ \(.*\)$/, "") + ")" : "")); return; }
+        }
+      });
+      groups.forEach(function (g, i) { if (g.length) ask.push(fill(t.ports[i][1], { ports: few(g, 8) })); });
+
+      var vf = r.findings.filter(function (f) { return /^vuln_/.test(f.id) && f.assets.some(function (a) { return a.asset === ip; }); });
+      if (!vf.length || vf.some(function (f) { return !f.triage; })) {
+        var known = softwareOf(rec.cpes, help), order = ["kev", "first", "check"], software = [];
+        var open = (rec.vulns || []).map(function (id) { return cveRow(id, (r.cves || {})[id] || {}, known, help); })
+          .filter(function (c) { return ["fixed", "client", "disputed"].indexOf(c.level) < 0; });
+        open.forEach(function (c) { var s = c.sw && (c.sw.name + " " + c.sw.version).trim(); if (s && software.indexOf(s) < 0) software.push(s); });
+        var top = open.filter(function (c) { return order.indexOf(c.level) >= 0; }).sort(function (a, b) {
+          return order.indexOf(a.level) - order.indexOf(b.level) || (b.epss || 0) - (a.epss || 0) || (b.cvss || 0) - (a.cvss || 0);
+        }).map(function (c) { return c.id + (c.level === "kev" ? " (" + t.cves.kev + ")" : ""); });
+        if (open.length) {
+          ask.push(fill(t.cves.ask, { software: software.length ? few(software, 5) : "die Software auf dem Server" }) +
+            (top.length ? " " + fill(t.cves.list, { cves: few(top, 5) }) : "") + " " + t.cves.backport);
+        }
+      }
+      askFindings(t.findings);
+      if (!ask.length) return;
+      var v = { domain: m.domain, ip: ip, names: names.length ? few(names, 3) : m.domain, date: m.finished || m.started ? " vom " + fmtDate(m.finished || m.started, true) : "" };
+      out.push({ ip: ip, hosted: hosted, names: names, count: ask.length, label: hosted ? "Nachricht an den Hoster" : "Nachricht an den Betreiber",
+        text: "Betreff: " + fill(t.subject, v) + "\n\n" + fill(t.intro, v) + "\n\n" + ask.map(function (q, i) { return (i + 1) + ". " + q; }).join("\n\n") + "\n\n" + fill(t.outro, v) });
+    });
+    return out.sort(function (a, b) { return b.count - a.count || (a.ip < b.ip ? -1 : 1); });
+  }
+  function messageLink(messages, ip) {
+    var x = (messages || []).filter(function (y) { return y.ip === ip; })[0];
+    return x ? "<p><button type='button' class='btn secondary small' data-goto='plan' data-message='" + esc(x.ip) + "'>" + esc(x.label) + "</button></p>" : "";
+  }
+  function renderMessages(messages) {
+    if (!messages.length) return "";
+    var body = "<p class='small muted'>Fertige Fragen aus diesem Scan, für den Support deines Hosters oder deinen IT-Betreuer. Text bei Bedarf anpassen, Namen ergänzen, kopieren und selbst verschicken. Die Seite verschickt nichts.</p>" + messages.map(function (x, i) {
+      return "<details class='letter' data-letter='" + esc(x.ip) + "'" + (i ? "" : " open") + "><summary><span class='mono'>" + esc(x.ip) + "</span> <span class='muted small'>" + esc(x.names.slice(0, 3).join(", ")) + " · " + x.count + (x.count === 1 ? " Frage" : " Fragen") + "</span></summary>" +
+        "<textarea spellcheck='false' aria-label='" + esc(x.label + " für " + x.ip) + "' rows='" + Math.min(30, x.text.split("\n").reduce(function (n, l) { return n + Math.ceil((l.length || 1) / 95); }, 1)) + "'>" + esc(x.text) + "</textarea>" +
+        "<button type='button' class='btn small' data-copy-letter>Nachricht kopieren</button></details>";
+    }).join("");
+    return section("message", messages.every(function (x) { return x.hosted; }) ? "Nachricht an den Hoster" : "Nachricht an Hoster oder Betreiber", body, true);
+  }
+  function copyLetter(b) {
+    var box = b.parentNode.querySelector("textarea"), label = "Nachricht kopieren";
+    function done(ok) { b.textContent = ok ? "Kopiert" : "Text ist markiert, bitte von Hand kopieren"; setTimeout(function () { b.textContent = label; }, ok ? 1500 : 4000); }
+    function byHand() {                               // z. B. gespeicherter Report ohne Zugriff auf die Zwischenablage
+      box.focus(); box.select();
+      try { done(document.execCommand("copy")); } catch (e) { done(false); }
+    }
+    if (root.navigator && root.navigator.clipboard) root.navigator.clipboard.writeText(box.value).then(function () { done(true); }, byHand); else byHand();
   }
 
   function renderVendors(r) {
@@ -627,7 +718,14 @@
       var tb = ev.target.closest(".rtab");
       if (tb && el.contains(tb)) { showTab(el, tb.getAttribute("data-tab")); return; }
       var go = ev.target.closest("[data-goto]"), cp = ev.target.closest("[data-compare]");
-      if (go) { showTab(el, go.getAttribute("data-goto"), true); return; }
+      if (go) {
+        showTab(el, go.getAttribute("data-goto"), true);
+        var ip = go.getAttribute("data-message"), box = ip && el.querySelector('[data-letter="' + ip + '"]');
+        if (box) { box.open = true; (el.querySelectorAll("[data-letter]")[0] === box ? el.querySelector("#message") : box).scrollIntoView({ block: "start" }); }
+        return;
+      }
+      var cl = ev.target.closest("[data-copy-letter]");
+      if (cl) { copyLetter(cl); return; }
       if (cp) { if ((el.__ecOpts || {}).onCompare) el.__ecOpts.onCompare(cp.getAttribute("data-compare")); return; }
       var b = ev.target.closest("[data-filter],[data-expand]");
       if (!b || !el.contains(b)) return;
@@ -656,18 +754,18 @@
 
   function render(result, rules, el, opts) {
     opts = opts || {};
-    var openIds = {}, portList = renderPorts(result, rules), cveList = renderCves(result, rules);
+    var openIds = {}, messages = hostMessages(result, rules), portList = renderPorts(result, rules, messages), cveList = renderCves(result, rules, messages);
     el.querySelectorAll("details.finding[open] select[data-triage]").forEach(function (s) { openIds[s.getAttribute("data-triage")] = true; });
     el.__ecOpts = opts;
     // Statt einer langen Seite: Note oben, darunter Reiter. Der gewählte Reiter bleibt beim Neuzeichnen derselben Domain stehen.
     if (el.__ecDomain !== result.meta.domain) { el.__ecDomain = result.meta.domain; el.__ecTab = "overview"; }
     if (opts.tab) el.__ecTab = opts.tab;
     var act = actionable(result), tabs = [
-      ["overview", "Übersicht", null, renderSummary(result, rules, opts) + renderLimits(result)],
+      ["overview", "Übersicht", null, renderSummary(result, rules, opts, messages) + renderLimits(result)],
       ["findings", "Findings", result.findings.length, renderFindings(result, rules, opts)],
       ["ports", "Ports", portList.total, portList.html],
       ["cves", "Schwachstellen", cveList.total, cveList.html],
-      ["plan", "Massnahmen", act.length, renderPlan(result, rules)],
+      ["plan", "Massnahmen", act.length, renderPlan(result, rules) + renderMessages(messages)],
       ["mail", "DNS & Mail", null, renderMail(result, rules)],
       ["inventory", "Assets", (result.hosts || []).length, renderAssets(result, rules) + renderVendors(result) + renderLookalikes(result) + renderRelated(result) + renderTls(result)],
       ["history", "Verlauf", opts.diff ? opts.diff.total : null, renderHistory(result, rules, opts)],

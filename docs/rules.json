@@ -1203,6 +1203,82 @@
       }
     }
   },
+  "host_message": {
+    "subject": "Fragen zur Sicherheit von {domain} (Server {ip})",
+    "intro": "Guten Tag\n\nEs geht um {names} auf dem Server {ip}, den Sie betreuen. Eine automatische Prüfung öffentlicher Quellen{date} hat dazu einige Fragen ergeben:",
+    "outro": "Die Angaben stammen aus öffentlichen Scan-Daten. Sie können veraltet sein, und bestätigt ist keine Schwachstelle. Wenn etwas schon erledigt ist, genügt mir eine kurze Bestätigung.\n\nVielen Dank und freundliche Grüsse\n[Ihr Name]",
+    "hosting_skip": [
+      "legacy_mail"
+    ],
+    "alarms": [
+      [
+        "^host_compromised$",
+        "Dringend: Shodan führt diesen Server als kompromittiert oder bösartig. Bitte prüfen Sie das sofort und sagen Sie mir, was die Ursache ist."
+      ],
+      [
+        "^ip_blocklisted$",
+        "Die Adresse {ip} steht auf einer öffentlichen Bedrohungsliste (ipsum). Kennen Sie den Grund, und können Sie die Austragung veranlassen?"
+      ]
+    ],
+    "ports": [
+      [
+        "^database$",
+        "Die Datenbank ist aus dem Internet erreichbar: {ports}. Können Sie den Zugriff von aussen sperren oder auf einzelne Adressen beschränken?"
+      ],
+      [
+        "^21$",
+        "Unverschlüsseltes FTP ist offen: {ports}. Kann ich stattdessen SFTP oder FTPS verwenden, und lässt sich die Übertragung ohne Verschlüsselung abschalten?"
+      ],
+      [
+        "^legacy_mail$",
+        "Postfächer lassen sich auch ohne Verschlüsselung ansprechen: {ports}. Können Sie Verschlüsselung erzwingen oder nur noch 993 und 995 anbieten?"
+      ],
+      [
+        "^unknown$",
+        "Wozu ist das offen, und muss es öffentlich erreichbar sein: {ports}?"
+      ],
+      [
+        "",
+        "Müssen diese Dienste aus dem Internet erreichbar sein: {ports}? Falls nicht, bitte sperren oder auf einzelne Adressen beschränken."
+      ]
+    ],
+    "cves": {
+      "ask": "Sind für {software} alle Sicherheitsupdates eingespielt, und geschieht das automatisch?",
+      "list": "Besonders wichtig sind mir: {cves}.",
+      "kev": "wird bereits für Angriffe genutzt",
+      "backport": "Falls Sie Lücken schliessen, ohne dass sich die Versionsnummer ändert, genügt mir der Hinweis darauf."
+    },
+    "findings": [
+      [
+        "^eol_product$",
+        "Auf dem Server wurde Software erkannt, die vom Hersteller keine Updates mehr erhält. Bis wann wird sie ersetzt?"
+      ],
+      [
+        "^tls_1[01]$",
+        "Der Server akzeptiert noch die veralteten Versionen TLS 1.0 oder 1.1 ({assets}). Können Sie diese abschalten?"
+      ],
+      [
+        "^tls_no_13$",
+        "Können Sie TLS 1.3 aktivieren ({assets})?"
+      ],
+      [
+        "^tls_cert_expir",
+        "Das Zertifikat ist abgelaufen oder läuft bald ab ({assets}). Können Sie es erneuern und die automatische Erneuerung einrichten?"
+      ],
+      [
+        "^tls_cert_(untrusted|hostname)$",
+        "Browser akzeptieren das Zertifikat nicht ({assets}). Können Sie ein gültiges Zertifikat mit passendem Namen und vollständiger Kette einrichten?"
+      ],
+      [
+        "^smtp_",
+        "Können Sie die Verschlüsselung des Mailservers prüfen ({assets})? Nötig sind STARTTLS, TLS 1.2 oder neuer und ein gültiges Zertifikat."
+      ],
+      [
+        "^mx_no_ptr$",
+        "Können Sie für den Mailserver einen Reverse-DNS-Eintrag (PTR) setzen ({assets})?"
+      ]
+    ]
+  },
   "findings": {
     "host_compromised": {
       "severity": "critical",

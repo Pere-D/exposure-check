@@ -320,6 +320,8 @@ tr.cdn td { color: var(--muted); }
 .p-critical { color: var(--crit); border-color: currentColor; } .p-high { color: var(--high); border-color: currentColor; }
 .srv { margin-top: 22px; } .srv h3 { margin-bottom: 2px; } .srv table { table-layout: fixed; }
 .srv th:first-child { width: 72px; } .srv.cve th:first-child { width: 150px; } .srv th:last-child { width: 38%; } .srv td { vertical-align: top; overflow-wrap: anywhere; } .srv .sev { margin-bottom: 4px; }
+.letter { margin-top: 14px; } .letter > summary { cursor: pointer; padding: 6px 2px; } #message, .letter { scroll-margin-top: 76px; }
+.letter textarea { display: block; box-sizing: border-box; width: 100%; margin: 6px 0 10px; padding: 14px; background: var(--well); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; font-family: inherit; font-size: 14px; line-height: 1.6; resize: vertical; field-sizing: content; }
 .more-rows > summary { cursor: pointer; padding: 12px 2px; color: var(--accent); font-weight: 600; }
 .p-medium { color: var(--med); border-color: currentColor; } .p-low { color: var(--low); border-color: currentColor; }
 
@@ -421,7 +423,7 @@ tr.current td { background: rgba(62, 230, 210, .07); }
   .doc h1 { background: none; color: var(--ink); filter: none; }
   .card { box-shadow: none; }
   .hero { background-image: none !important; }
-  header.site, .start, .stage, .stage-sky, .fold, .local, .filters, [data-goto], [data-compare], footer.site, .actions, .triage, #portfolio { display: none !important; }
+  header.site, .start, .stage, .stage-sky, .fold, .local, .filters, [data-goto], [data-compare], footer.site, .actions, .triage, #message, #portfolio { display: none !important; }
   body { display: block; }
   .card { clip-path: none; background: #fff; break-inside: avoid; }
   .ring-fg { filter: none; }
