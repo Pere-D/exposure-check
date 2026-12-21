@@ -618,7 +618,7 @@
     return keys;
   }
   function diff(prevKeys, prevScore, result, rules) {
-    var now = findingKeys(result), added = [], resolved = [], unknown = [];
+    var now = findingKeys(result), added = [], resolved = [], unknown = [], keys = { added: [], resolved: [], unknown: [] };
     var cats = (result.score && result.score.categories) || {};
     // Systeme, die dieser Lauf überhaupt gesehen hat. Fehlt eines (etwa weil ein Zertifikats-Log nicht antwortete),
     // ist sein Finding nicht behoben, sondern diesmal nicht prüfbar.
@@ -638,10 +638,15 @@
       var cat = d ? d.category : id.indexOf("port_") === 0 ? "netzwerk" : null;
       return !cat || !cats[cat] || cats[cat].checked;
     }
-    Object.keys(now).forEach(function (k) { if (!(k in prevKeys)) added.push(now[k]); });
-    Object.keys(prevKeys).forEach(function (k) { if (!(k in now)) (checkedFor(k) ? resolved : unknown).push(prevKeys[k]); });
+    Object.keys(now).forEach(function (k) { if (!(k in prevKeys)) { added.push(now[k]); keys.added.push(k); } });
+    Object.keys(prevKeys).forEach(function (k) { 
+      if (k in now) return;
+      var done = checkedFor(k);
+      (done ? resolved : unknown).push(prevKeys[k]);
+      (done ? keys.resolved : keys.unknown).push(k);
+    });
     var comparable = result.score.grade && typeof prevScore === "number";
-    return { added: added.sort(), resolved: resolved.sort(), unknown: unknown.sort(), delta: comparable ? result.score.overall - prevScore : null };
+    return { added: added.sort(), resolved: resolved.sort(), unknown: unknown.sort(), delta: comparable ? result.score.overall - prevScore : null, keys: keys };
   }
 
   return { evaluate: evaluate, computeScore: computeScore, gradeFor: gradeFor, cookieIssues: cookieIssues,
