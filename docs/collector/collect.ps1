@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  exposure-check Collector für Windows (Beta).
+  exposure-check Collector für Windows.
 
 .DESCRIPTION
   Prüft für Hosts einer Domain TLS (Zertifikat, Protokollversionen), HTTP (Security-Header, Cookies,

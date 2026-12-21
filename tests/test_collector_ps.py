@@ -90,6 +90,14 @@ def serve():
             ctx.minimum_version, ctx.maximum_version = low, high
 
         class Server(http.server.ThreadingHTTPServer):
+            if socket.has_dualstack_ipv6():         # Windows versucht zuerst ::1 und wartet dort sonst bei jeder Anfrage
+                address_family = socket.AF_INET6
+
+            def server_bind(self):
+                if self.address_family == socket.AF_INET6:
+                    self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+                super().server_bind()
+
             def finish_request(self, request, client_address):
                 request.settimeout(10)
                 super().finish_request(ctx.wrap_socket(request, server_side=True) if ctx else request, client_address)
@@ -97,7 +105,7 @@ def serve():
             def handle_error(self, request, client_address):
                 pass
 
-        httpd = Server(("127.0.0.1", 0), Handler)
+        httpd = Server(("::" if Server.address_family == socket.AF_INET6 else "127.0.0.1", 0), Handler)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         running.append(httpd)
         return httpd.server_address[1]
@@ -117,7 +125,7 @@ def run_script(tmp_path, *args):
     out = tmp_path / "out.json"
     env = {k: v for k, v in os.environ.items() if k.lower() not in ("http_proxy", "https_proxy", "all_proxy")}
     proc = subprocess.run([SHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT), "-Domain", "localhost", "-Hosts", "localhost",
-                           "-AllowPrivate", "-TimeoutMs", "5000", "-Out", str(out)] + [str(a) for a in args], capture_output=True, timeout=120, env=env)
+                           "-AllowPrivate", "-TimeoutMs", "5000", "-Out", str(out)] + [str(a) for a in args], capture_output=True, timeout=240, env=env)
     assert proc.returncode == 0, proc.stdout.decode("utf-8", "replace") + proc.stderr.decode("utf-8", "replace")
     text = out.read_text(encoding="utf-8")            # UTF-8 ohne BOM
     assert "GEHEIM" not in text                         # weder Cookie-Werte noch Query-Strings oder übrige Header
