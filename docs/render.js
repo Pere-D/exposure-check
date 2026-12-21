@@ -15,6 +15,29 @@
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
   function cls(v) { return String(v || "").replace(/[^a-zA-Z0-9_-]/g, ""); }
+  // Kleine Linien-Icons (24er-Raster, Farbe des Textes). Stehen hier, damit auch gespeicherte Reports sie haben.
+  var ICONS = {
+    overview: "M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z",
+    findings: "M12 4 3 19.5h18zM12 10v4.5M12 17v.01",
+    ports: "M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4",
+    cves: "M8 10a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0zM12 11v8M9.2 7 7 4.5M14.8 7 17 4.5M8 12.5H4M20 12.5h-4M8.3 16.5 5 19M15.7 16.5 19 19",
+    plan: "m4 6.5 1.5 1.5L8 5M4 16.5 5.5 18 8 15M12 7h8M12 17h8",
+    mail: "M3 6h18v12.5H3zM3.5 6.5 12 13.5l8.5-7",
+    inventory: "M4 4h16v6.5H4zM4 13.5h16V20H4zM8 7.2v.01M8 16.7v.01",
+    history: "M4 4.5v4.5h4.5M4.5 9a8.3 8.3 0 1 1-.7 4.5M12 8v4.5l3 2",
+    method: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5.5M12 7.5v.01",
+    dns: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c4 4.5 4 13.5 0 18M12 3c-4 4.5-4 13.5 0 18",
+    subdomains: "M9.5 3h5v5h-5zM3 16h5v5H3zM16 16h5v5h-5zM12 8v4M5.5 16v-4h13v4",
+    tls: "M5 11h14v9.5H5zM8 11V8a4 4 0 0 1 8 0v3M12 14.5v2.5",
+    web: "M3 5h18v14.5H3zM3 9.5h18M6 7.2v.01M9 7.2v.01",
+    terminal: "M3 5h18v14.5H3zM7 9.5l3 2.7L7 15M12.5 15H17",
+    deep: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.3 15.3l5.2 5.2",
+    upload: "M12 16V4M7.5 8.5 12 4l4.5 4.5M4 15v5h16v-5",
+    other: "M6 3h8l4 4v14H6zM14 3v4h4"
+  };
+  function icon(name) {
+    return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="' + (ICONS[name] || ICONS.other) + '"/></svg>';
+  }
   function fmtDate(iso, short) {
     if (!iso) return "";
     var d = new Date(iso);
@@ -655,7 +678,8 @@
       '<nav class="rtabs" role="tablist" aria-label="Bereiche des Reports">' + tabs.map(function (t) {
         var on = t[0] === el.__ecTab;
         return '<button type="button" class="rtab" role="tab" id="rtab-' + t[0] + '" data-tab="' + t[0] + '" aria-controls="tab-' + t[0] + '" aria-selected="' + on + '" tabindex="' + (on ? 0 : -1) + '">' +
-          esc(t[1]) + (t[2] !== null ? ' <span class="rtab-n">' + esc(t[2]) + "</span>" : "") + "</button>";
+          '<span class="rtab-top">' + icon(t[0]) + (t[2] !== null ? ' <span class="rtab-n">' + esc(t[2]) + "</span>" : "") + "</span>" +
+          '<span class="rtab-t">' + esc(t[1]) + "</span></button>";
       }).join("") + "</nav>" +
       tabs.map(function (t) {
         return '<div class="rpanel" role="tabpanel" id="tab-' + t[0] + '" data-panel="' + t[0] + '" aria-labelledby="rtab-' + t[0] + '"' + (t[0] === el.__ecTab ? "" : " hidden") + ">" + t[3] + "</div>";
@@ -752,5 +776,5 @@
     return out.join("\n");
   }
 
-  root.ECRender = { render: render, esc: esc, toCsv: toCsv, toMarkdown: toMarkdown, toQuestionnaire: toQuestionnaire, csvCell: csvCell, fmtDate: fmtDate, GRADE_COLORS: GRADE_COLORS };
+  root.ECRender = { render: render, esc: esc, icon: icon, toCsv: toCsv, toMarkdown: toMarkdown, toQuestionnaire: toQuestionnaire, csvCell: csvCell, fmtDate: fmtDate, GRADE_COLORS: GRADE_COLORS };
 })(typeof self !== "undefined" ? self : this);

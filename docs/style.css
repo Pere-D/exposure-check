@@ -119,6 +119,14 @@ footer.site span { margin-right: auto; }
 input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
 .hint { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
 .hint.center { text-align: center; margin-top: 22px; }
+/* Feature-Icons: Linien in Textfarbe, gezeichnet in render.js */
+.ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.feats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; margin: 22px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+.feats li { display: inline-flex; align-items: center; gap: 7px; }
+.feats .ico { color: var(--accent); }
+.has-report .feats { display: none; }
+.local-grid h3 .ico { color: var(--accent); margin-right: 8px; vertical-align: -2px; }
+.drop .ico { color: var(--accent); margin-right: 8px; vertical-align: -3px; }
 /* Bühne: Karte und Analysten */
 .stage {
   position: relative; margin-top: 24px; border-radius: 18px; border: 1px solid transparent;
@@ -227,9 +235,10 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
 }
 .rtabs::-webkit-scrollbar { display: none; }
 .rtab {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; appearance: none; border: 0; border-radius: 10px; padding: 9px; cursor: pointer;
+  flex: 1 0 auto; display: inline-flex; flex-direction: column; align-items: center; gap: 4px; appearance: none; border: 0; border-radius: 10px; padding: 8px 10px; cursor: pointer;
   background: transparent; color: var(--muted); font: 600 14px var(--display); letter-spacing: .03em; transition: color .15s, background .15s, box-shadow .2s;
 }
+.rtab-top { display: inline-flex; align-items: center; gap: 6px; height: 19px; } .rtab .ico { width: 18px; height: 18px; }
 .rtab:hover { color: var(--ink); background: rgba(255, 255, 255, .05); }
 .rtab[aria-selected=true] { color: var(--accent-ink); background: linear-gradient(120deg, #3ee6d2, #5fd0ff 70%, #8fb4ff); box-shadow: 0 4px 18px -4px rgba(62, 230, 210, .6), inset 0 1px 0 rgba(255, 255, 255, .45); }
 .rtab-n { font: 500 11.5px var(--mono); padding: 1px 7px; border-radius: 999px; background: rgba(255, 255, 255, .08); color: inherit; }
