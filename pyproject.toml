@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "exposure-check"
-version = "1.5.0"
+version = "1.6.0"
 description = "Externe Angriffsflächen-Analyse (TPRM-Rating) für Domains: DNS, E-Mail-Sicherheit, Subdomains, Ports, CVEs, TLS und Security-Header."
 readme = "README.md"
 license = {text = "MIT"}

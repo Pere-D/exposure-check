@@ -113,14 +113,25 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         page.wait_for_selector("#msg.show")
         assert page.input_value("#domain") == "example.ch" and not page.is_visible("#report")
 
-        # Bühne: Analysten anklicken, ansprechen, pausieren. Pause hält die Prüfung wirklich an.
+        # Bühne: ein Büro voller sitzender Analysten. Hochheben, zappeln lassen, befehligen. Pause hält die Prüfung wirklich an.
         st = page.evaluate("ecStage.state()")
-        assert [b["id"] for b in st["bots"]] == ["dns", "ct", "ports", "mail"] and not st["active"]
+        assert len(st["bots"]) >= 20 and {b["team"] for b in st["bots"]} == {"dns", "ct", "ports", "mail"}
+        assert all(b["mode"] == "sit" for b in st["bots"]) and st["lifted"] is None and not st["active"]
         box = page.locator("#stage-canvas").bounding_box()
-        page.mouse.click(box["x"] + st["bots"][0]["x"], box["y"] + st["bots"][0]["y"])
+        bot = next(b for b in st["bots"] if b["row"] == 2 and b["team"] == "dns")
+        page.mouse.move(box["x"] + bot["x"], box["y"] + bot["y"])
+        page.mouse.down()
+        page.mouse.move(box["x"] + bot["x"] + 30, box["y"] + bot["y"] - 90, steps=6)
+        held = page.evaluate("ecStage.state()")
+        assert held["held"] == bot["i"] and held["bots"][bot["i"]]["mode"] == "held" and held["bots"][bot["i"]]["y"] < bot["y"] - 60
+        page.wait_for_timeout(250)
+        page.locator("#stage").screenshot(path=str(SHOTS / "7-stage-idle.png"))
+        page.mouse.up()
         page.wait_for_selector("#bot-bubble:not(.hidden)")
-        assert "Dora" in page.inner_text("#bot-bubble") and "DNS" in page.inner_text("#bot-bubble")
-        page.screenshot(path=str(SHOTS / "7-stage-idle.png"))
+        assert bot["name"] in page.inner_text("#bot-bubble") and "DNS" in page.inner_text("#bot-bubble")
+        assert page.evaluate("ecStage.state().lifted") == bot["i"] and page.evaluate("ecStage.state().held") is None
+        page.click("[data-bot=what]")
+        assert "DNS" in page.inner_text("[data-bot=text]")
         page.click("[data-bot=pause]")
         assert page.evaluate("ecStage.state().paused") and page.inner_text("[data-bot=pause]") == "Weiter gehts"
         gate = page.evaluate("""async () => {
@@ -138,9 +149,19 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         assert page.evaluate("ecStage.turbo()") and "doppelt so viele" in page.inner_text("#bot-bubble")
         page.click("[data-bot=fast]")
         page.wait_for_timeout(1600)
-        page.screenshot(path=str(SHOTS / "8-stage-scan.png"))
-        page.evaluate("ecStage.end(false); ecStage.close()")
+        page.locator("#stage").screenshot(path=str(SHOTS / "8-stage-scan.png"))
+        page.evaluate("ecStage.end(false)")
+        page.click("[data-bot=down]")                      # absetzen: fällt zurück auf den Stuhl
+        page.wait_for_timeout(700)
+        done = page.evaluate("ecStage.state()")
+        assert done["lifted"] is None and all(b["mode"] == "sit" for b in done["bots"])
         assert not page.evaluate("ecStage.turbo()") and page.is_hidden("#bot-bubble")
+        page.keyboard.press("Tab")                         # Tastatur: Enter hebt den nächsten hoch, Escape setzt ab
+        page.focus("#stage-canvas"); page.keyboard.press("Enter")
+        assert page.evaluate("ecStage.state().lifted") == 0 and page.is_visible("#bot-bubble")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(600)
+        assert page.evaluate("ecStage.state().lifted") is None
 
         page.fill("#domain", "https://www.Example.ch/")
         page.click("#scan-btn")
