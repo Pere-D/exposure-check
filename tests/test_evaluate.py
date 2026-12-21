@@ -161,6 +161,13 @@ def test_shared_hosting_lowers_database_severity(rules):
     assert ids(r) == {"port_3306"} and by_id(r, "port_3306")["severity"] == "medium" and r["hosting"] == {"192.0.2.1": "Shared Hosting"}
 
 
+def test_every_rated_port_is_explained(rules):
+    h = rules["port_help"]
+    assert set(h["what"]) == set(rules["ports"]) and not set(h["other"]) & set(rules["ports"])
+    assert set(rules["port_groups"]) <= set(h["why"]) and set(rules["severity_order"]) <= set(h["danger"])
+    assert all(o["danger"] in ("ok", "check") and o["service"] and o["what"] for o in h["other"].values())
+
+
 def test_shared_hosting_does_not_hide_real_risks(rules):
     def sev(rec, **extra):
         return by_id(evaluate(_base({"192.0.2.1": rec}, **extra), rules), "port_3306")["severity"]

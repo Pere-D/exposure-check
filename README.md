@@ -111,6 +111,7 @@ Alle Regeln, Texte, Gewichte und Zuordnungen stehen in [docs/rules.json](docs/ru
 Diese Funktionen sind den kommerziellen Rating-Plattformen nachgebildet:
 
 - **Massnahmen-Planer:** Jede Massnahme zeigt, um wie viele Punkte der Score steigt, wenn sie umgesetzt ist.
+- **Offene Ports je Server:** alle bekannten offenen Ports mit Dienst, Erklärung in einfachen Worten und Einschätzung der Gefahr, auch wenn sie nicht in die Note einfliessen.
 - **Priorität nach Asset-Wert:** P1 bis P6 aus Schweregrad und Wert des betroffenen Systems (aus dem Hostnamen abgeleitet), mit Matrix.
 - **Ransomware-Anfälligkeit:** Zahl von 0 bis 1 aus sichtbaren Einfallstoren. Offene Heuristik mit festen Gewichten in `rules.json`, keine Prognose.
 - **Verwandte Domains:** weitere Domains aus denselben Zertifikaten.

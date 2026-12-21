@@ -45,6 +45,17 @@ def test_web_rates_cpanel_server_milder(site, monkeypatch):  # noqa: F811
         assert "mittel" in text.lower() and "Remote MySQL" in text and "vermutlich Shared Hosting (cPanel)" in text and "90 Tage" in text
         finding.scroll_into_view_if_needed()
         finding.screenshot(path=str(web.SHOTS / "14-shared-hosting.png"))
+        # Alle offenen Ports mit Erklärung und Einschätzung, auch unbewertete und unbekannte
+        page.click(".rtab[data-tab=ports]")
+        rows = {int(r.locator("td").first.inner_text()): " ".join(r.inner_text().split()) for r in page.locator("#ports tbody tr").all()}
+        assert sorted(rows) == CPANEL and "Offene Ports (19)" in page.inner_text("#ports h2")
+        for port, needles in ((3306, ("MySQL", "Datenbank", "Mittel", "Hoster")), (443, ("HTTPS", "Nein")), (2096, ("Webmail", "Nein")), (52230, ("Unbekannter Dienst", "Unklar"))):
+            assert all(n in rows[port] for n in needles), rows[port]
+        page.locator("#ports").screenshot(path=str(web.SHOTS / "15-ports.png"))
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.locator("#ports").screenshot(path=str(web.SHOTS / "16-ports-mobil.png"))
+        assert page.evaluate("document.documentElement.scrollWidth") <= 390
+        page.set_viewport_size({"width": 1280, "height": 900})
         page.click(".rtab[data-tab=inventory]")
         assert "vermutlich Shared Hosting (cPanel)" in page.inner_text("#assets")
         assert "p-medium" in page.locator("#assets .port", has_text="3306").get_attribute("class")
@@ -53,6 +64,7 @@ def test_web_rates_cpanel_server_milder(site, monkeypatch):  # noqa: F811
         # Als eigener Server eingetragen: zählt voll
         assert "Remote MySQL" not in run("203.0.113.99").inner_text()
         page.click(".rtab[data-tab=inventory]")
+        assert "Ja, kritisch" in page.locator("#ports tr", has_text="3306").text_content()
         assert "p-critical" in page.locator("#assets .port", has_text="3306").get_attribute("class")
         assert page.inner_text("#ip-count") == "1"
         browser.close()

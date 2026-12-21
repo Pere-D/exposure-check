@@ -601,6 +601,313 @@
       "group": "ics"
     }
   },
+  "port_help": {
+    "danger": {
+      "critical": "Ja, kritisch",
+      "high": "Ja, hoch",
+      "medium": "Mittel",
+      "low": "Tief",
+      "info": "Nein",
+      "ok": "Nein",
+      "check": "Abklären",
+      "unknown": "Unklar"
+    },
+    "why": {
+      "remote_access": "Fernsteuerung gehört hinter ein VPN. Häufiger Einstieg für Ransomware.",
+      "database": "Datenbanken gehören nicht ins Internet. Gefahr von Datendiebstahl und Erpressung.",
+      "file_sharing": "Dateien und Zugangsdaten können abgegriffen werden. Besser SFTP oder nur intern.",
+      "ics": "Anlagen lassen sich hier im schlimmsten Fall direkt steuern. Sofort vom Internet trennen.",
+      "container": "Bei fehlendem Schutz droht die Übernahme des ganzen Servers.",
+      "admin_panel": "Verwaltungszugang, der mit Passwortlisten angegriffen wird. Zwei-Faktor-Anmeldung nötig.",
+      "messaging": "Ohne Anmeldung lassen sich Nachrichten mitlesen oder einschleusen.",
+      "legacy_mail": "Passwörter können im Klartext übertragen werden. Besser die verschlüsselten Ports 993 und 995.",
+      "ssh": "Üblich zur Verwaltung, wird aber dauernd mit Passwörtern angegriffen. Nur Schlüssel zulassen.",
+      "vpn_legacy": "Veraltet und unsicher. Durch ein aktuelles VPN ersetzen.",
+      "vpn": "Für VPN-Zugänge normal. Wichtig sind Updates und Zwei-Faktor-Anmeldung.",
+      "voip": "Kann für Gebührenbetrug missbraucht werden. Auf den Telefonanbieter einschränken.",
+      "directory": "Kann Benutzernamen und Struktur der Firma verraten. Gehört ins interne Netz.",
+      "rpc": "Nur für interne Netze gedacht, mit vielen bekannten Schwachstellen.",
+      "snmp": "Mit Standard-Passwörtern lässt sich die Konfiguration auslesen.",
+      "printer": "Fremde können drucken oder Druckaufträge abfangen.",
+      "web_alt": "Nicht ungewöhnlich. Prüfen, ob dort eine Test- oder Verwaltungsseite läuft.",
+      "dns": "Für Nameserver normal. Darf nicht Anfragen für beliebige fremde Domains beantworten.",
+      "mail": "Für Mailserver normal.",
+      "web": "Für Websites normal.",
+      "ok": "Üblicher Dienst, fliesst nicht in die Note ein.",
+      "check": "Nicht automatisch gefährlich. Klären, ob der Dienst öffentlich sein muss. Fliesst nicht in die Note ein.",
+      "unknown": "Von aussen nicht erkennbar. Beim Betreiber nachfragen, wozu der Port offen ist. Fliesst nicht in die Note ein.",
+      "hosting": "Auf Shared Hosting verbreitet. Zuständig ist der Hoster."
+    },
+    "unknown": "Kein bekannter Standarddienst auf diesem Port. Oft ein frei gewählter Port für Fernwartung oder eine eigene Anwendung.",
+    "what": {
+      "21": "Dateien hoch- und herunterladen, meist für Websites. Ohne TLS gehen Passwort und Daten im Klartext durchs Netz.",
+      "22": "Verschlüsselte Fernsteuerung eines Servers über die Kommandozeile, auch für SFTP.",
+      "23": "Alte Fernsteuerung ohne Verschlüsselung, oft bei Routern, Switches und Steuerungen.",
+      "25": "Nimmt E-Mails von anderen Mailservern entgegen.",
+      "53": "Beantwortet Namensabfragen, übersetzt also Domains in IP-Adressen.",
+      "69": "Sehr einfache Dateiübertragung ohne Anmeldung, etwa für Geräte-Konfigurationen.",
+      "80": "Website ohne Verschlüsselung. Leitet meist auf HTTPS weiter.",
+      "102": "Protokoll für Siemens-Steuerungen (S7) in Maschinen und Anlagen.",
+      "110": "E-Mails abholen, ohne Verschlüsselung ab Verbindungsbeginn.",
+      "111": "Vermittelt Unix-Dienste wie NFS, gedacht für interne Netze.",
+      "135": "Verwaltungsschnittstelle von Windows, gedacht für interne Netze.",
+      "137": "Alte Windows-Namensauflösung, gedacht für interne Netze.",
+      "139": "Alte Windows-Dateifreigabe, gedacht für interne Netze.",
+      "143": "E-Mails lesen, ohne Verschlüsselung ab Verbindungsbeginn.",
+      "161": "Überwachung und Konfiguration von Netzwerkgeräten.",
+      "389": "Verzeichnisdienst mit Benutzern und Gruppen, zum Beispiel Active Directory.",
+      "443": "Normale verschlüsselte Website.",
+      "445": "Windows-Dateifreigabe. Darüber verbreiteten sich WannaCry und NotPetya.",
+      "465": "E-Mails versenden, verschlüsselt.",
+      "500": "Aufbau von IPsec-VPN-Verbindungen, meist an einer Firewall.",
+      "502": "Protokoll für Industriesteuerungen, ohne Anmeldung.",
+      "587": "E-Mails versenden, mit Anmeldung durch den Benutzer.",
+      "636": "Verzeichnisdienst mit Benutzern und Gruppen, verschlüsselt.",
+      "789": "Programmierschnittstelle von Red-Lion-Bediengeräten in der Industrie.",
+      "873": "Dateien und Backups abgleichen, oft ohne Anmeldung eingerichtet.",
+      "993": "E-Mails lesen, verschlüsselt.",
+      "995": "E-Mails abholen, verschlüsselt.",
+      "1194": "VPN-Zugang mit OpenVPN.",
+      "1433": "Datenbank von Microsoft.",
+      "1521": "Datenbank von Oracle.",
+      "1723": "Altes VPN-Verfahren, dessen Verschlüsselung geknackt ist.",
+      "1883": "Nachrichtenaustausch für IoT-Geräte und Sensoren, unverschlüsselt.",
+      "1911": "Gebäudeautomation mit Tridium Niagara (Heizung, Lüftung, Zutritt).",
+      "1962": "Programmierschnittstelle von Phoenix-Contact-Steuerungen.",
+      "2049": "Dateifreigabe für Linux und Unix, gedacht für interne Netze.",
+      "2082": "Anmeldung zur Hosting-Verwaltung für Kunden, unverschlüsselt.",
+      "2083": "Anmeldung zur Hosting-Verwaltung für Kunden, verschlüsselt.",
+      "2086": "Server-Verwaltung des Hosters (WebHost Manager), unverschlüsselt.",
+      "2087": "Server-Verwaltung des Hosters (WebHost Manager), verschlüsselt.",
+      "2375": "Steuert Docker-Container ohne Anmeldung. Wer zugreift, übernimmt den Server.",
+      "2376": "Steuert Docker-Container, verschlüsselt und mit Zertifikat.",
+      "2379": "Speicher für Kubernetes-Einstellungen und Zugangsdaten.",
+      "2404": "Fernwirkprotokoll für Stromnetze und Versorger.",
+      "2455": "Programmierschnittstelle für CODESYS-Steuerungen.",
+      "3306": "Datenbank, bei Websites weit verbreitet (zum Beispiel WordPress).",
+      "3389": "Windows-Fernsteuerung mit Bildschirm (Remotedesktop).",
+      "4500": "IPsec-VPN durch Router hindurch, gehört zu Port 500.",
+      "4840": "Datenaustausch zwischen Industrieanlagen.",
+      "4911": "Gebäudeautomation mit Tridium Niagara, verschlüsselt.",
+      "5000": "Je nach System: Verwaltung eines Synology-NAS, Docker-Registry oder UPnP.",
+      "5001": "Verwaltung eines Synology-NAS, verschlüsselt.",
+      "5007": "Programmierschnittstelle von Mitsubishi-Steuerungen.",
+      "5060": "Aufbau von Telefongesprächen über das Internet.",
+      "5432": "Datenbank, oft hinter Webanwendungen.",
+      "5601": "Oberfläche, um Daten und Logs aus Elasticsearch auszuwerten.",
+      "5672": "Nachrichtenaustausch zwischen Anwendungen.",
+      "5900": "Fernsteuerung mit Bildschirm, oft mit schwachem oder ohne Passwort.",
+      "5901": "Fernsteuerung mit Bildschirm (zweite Sitzung), oft mit schwachem oder ohne Passwort.",
+      "5984": "Dokumenten-Datenbank mit Web-Schnittstelle.",
+      "5985": "Windows-Fernverwaltung per PowerShell, ohne TLS.",
+      "5986": "Windows-Fernverwaltung per PowerShell, mit TLS.",
+      "6379": "Schneller Zwischenspeicher für Anwendungen, oft ohne Passwort.",
+      "6443": "Steuerung eines Kubernetes-Clusters.",
+      "8000": "Zusätzlicher Webdienst, oft Test- oder Verwaltungsseiten.",
+      "8080": "Zusätzlicher Webdienst, oft Proxy, Test- oder Verwaltungsseiten.",
+      "8086": "Datenbank für Messwerte.",
+      "8291": "Verwaltung von MikroTik-Routern.",
+      "8443": "Zusätzlicher verschlüsselter Webdienst, oft eine Verwaltungsoberfläche.",
+      "8883": "Nachrichtenaustausch für IoT-Geräte, verschlüsselt.",
+      "8888": "Zusätzlicher Webdienst, oft Test- oder Verwaltungsseiten.",
+      "9042": "Verteilte Datenbank für grosse Datenmengen.",
+      "9100": "Druckt alles, was gesendet wird, ohne Anmeldung.",
+      "9200": "Suchmaschine und Datenbank, bei älteren Versionen ab Werk ohne Passwort.",
+      "9600": "Programmierschnittstelle von OMRON-Steuerungen.",
+      "10000": "Server-Verwaltung im Browser.",
+      "10250": "Steuert Container auf einem Kubernetes-Server.",
+      "10443": "VPN-Zugang im Browser, zum Beispiel an einer FortiGate-Firewall.",
+      "11211": "Zwischenspeicher für Webanwendungen, ohne Anmeldung.",
+      "15672": "Verwaltungsoberfläche von RabbitMQ.",
+      "18245": "Programmierschnittstelle von GE-Steuerungen.",
+      "20000": "Fernwirkprotokoll für Strom- und Wasserversorger.",
+      "27017": "Dokumenten-Datenbank, bei Fehlkonfiguration ohne Passwort.",
+      "44818": "Protokoll für Industriesteuerungen, zum Beispiel von Rockwell.",
+      "47808": "Gebäudeautomation (Heizung, Lüftung, Klima)."
+    },
+    "other": {
+      "43": {
+        "service": "WHOIS",
+        "what": "Auskunft über Domain-Inhaber.",
+        "danger": "ok"
+      },
+      "81": {
+        "service": "HTTP (alternativ)",
+        "what": "Zusätzlicher Webdienst, oft die Verwaltung von Kameras oder Routern.",
+        "danger": "check"
+      },
+      "88": {
+        "service": "Kerberos",
+        "what": "Anmeldedienst von Active Directory, gedacht für interne Netze.",
+        "danger": "check"
+      },
+      "113": {
+        "service": "Ident",
+        "what": "Alter Dienst zur Benutzerabfrage, heute kaum noch gebraucht.",
+        "danger": "check"
+      },
+      "123": {
+        "service": "NTP",
+        "what": "Uhrzeit abgleichen.",
+        "danger": "ok"
+      },
+      "179": {
+        "service": "BGP",
+        "what": "Austausch von Routen zwischen Netzbetreibern, üblich an deren Routern.",
+        "danger": "check"
+      },
+      "264": {
+        "service": "Check Point Topology",
+        "what": "Verbindungsdienst einer Check-Point-Firewall.",
+        "danger": "check"
+      },
+      "515": {
+        "service": "LPD-Drucker",
+        "what": "Druckdienst, gedacht für interne Netze.",
+        "danger": "check"
+      },
+      "541": {
+        "service": "FortiGate-Fernverwaltung",
+        "what": "Verbindung zwischen FortiGate-Firewall und FortiManager.",
+        "danger": "check"
+      },
+      "554": {
+        "service": "RTSP",
+        "what": "Videobild von Kameras und Rekordern.",
+        "danger": "check"
+      },
+      "631": {
+        "service": "IPP-Drucker",
+        "what": "Druckdienst, gedacht für interne Netze.",
+        "danger": "check"
+      },
+      "853": {
+        "service": "DNS über TLS",
+        "what": "Verschlüsselte Namensabfragen.",
+        "danger": "ok"
+      },
+      "990": {
+        "service": "FTPS",
+        "what": "Dateiübertragung, verschlüsselt.",
+        "danger": "ok"
+      },
+      "2000": {
+        "service": "Cisco SCCP / MikroTik-Test",
+        "what": "Telefonie von Cisco oder Bandbreitentest von MikroTik-Routern.",
+        "danger": "check"
+      },
+      "2077": {
+        "service": "cPanel WebDAV",
+        "what": "Dateizugriff auf das Hosting, unverschlüsselt.",
+        "danger": "check"
+      },
+      "2078": {
+        "service": "cPanel WebDAV (TLS)",
+        "what": "Dateizugriff auf das Hosting, verschlüsselt.",
+        "danger": "ok"
+      },
+      "2079": {
+        "service": "cPanel Kalender",
+        "what": "Kalender und Kontakte des Hostings, unverschlüsselt.",
+        "danger": "check"
+      },
+      "2080": {
+        "service": "cPanel Kalender (TLS)",
+        "what": "Kalender und Kontakte des Hostings, verschlüsselt.",
+        "danger": "ok"
+      },
+      "2095": {
+        "service": "cPanel Webmail",
+        "what": "E-Mails im Browser lesen, unverschlüsselt.",
+        "danger": "check"
+      },
+      "2096": {
+        "service": "cPanel Webmail (TLS)",
+        "what": "E-Mails im Browser lesen, verschlüsselt.",
+        "danger": "ok"
+      },
+      "2222": {
+        "service": "SSH (alternativ) / DirectAdmin",
+        "what": "Fernsteuerung über die Kommandozeile oder Hosting-Verwaltung.",
+        "danger": "check"
+      },
+      "3000": {
+        "service": "Webanwendung (z. B. Grafana)",
+        "what": "Oft Auswertungen oder eine Anwendung in Entwicklung.",
+        "danger": "check"
+      },
+      "3128": {
+        "service": "Web-Proxy (Squid)",
+        "what": "Leitet Webzugriffe weiter. Ein offener Proxy wird schnell missbraucht.",
+        "danger": "check"
+      },
+      "4190": {
+        "service": "ManageSieve",
+        "what": "E-Mail-Filterregeln verwalten.",
+        "danger": "ok"
+      },
+      "4443": {
+        "service": "HTTPS (alternativ)",
+        "what": "Zusätzlicher Webdienst, oft VPN oder Verwaltung.",
+        "danger": "check"
+      },
+      "5222": {
+        "service": "XMPP",
+        "what": "Chat-Dienst für Benutzer.",
+        "danger": "ok"
+      },
+      "5269": {
+        "service": "XMPP (Server)",
+        "what": "Chat-Dienst zwischen Servern.",
+        "danger": "ok"
+      },
+      "7547": {
+        "service": "TR-069",
+        "what": "Fernwartung von Routern durch den Internetanbieter.",
+        "danger": "check"
+      },
+      "8008": {
+        "service": "HTTP (alternativ)",
+        "what": "Zusätzlicher Webdienst.",
+        "danger": "check"
+      },
+      "8081": {
+        "service": "HTTP (alternativ)",
+        "what": "Zusätzlicher Webdienst, oft Test- oder Verwaltungsseiten.",
+        "danger": "check"
+      },
+      "8089": {
+        "service": "Splunk-Verwaltung",
+        "what": "Verwaltungsschnittstelle von Splunk oder ein anderer Webdienst.",
+        "danger": "check"
+      },
+      "8880": {
+        "service": "Plesk / HTTP (alternativ)",
+        "what": "Hosting-Verwaltung oder zusätzlicher Webdienst, unverschlüsselt.",
+        "danger": "check"
+      },
+      "9000": {
+        "service": "Webanwendung (z. B. Portainer, SonarQube)",
+        "what": "Oft eine Verwaltungsoberfläche.",
+        "danger": "check"
+      },
+      "9090": {
+        "service": "Prometheus / Cockpit",
+        "what": "Überwachung oder Verwaltung von Servern.",
+        "danger": "check"
+      },
+      "9443": {
+        "service": "HTTPS (alternativ)",
+        "what": "Zusätzlicher Webdienst, oft eine Verwaltungsoberfläche.",
+        "danger": "check"
+      },
+      "51820": {
+        "service": "WireGuard",
+        "what": "VPN-Zugang mit WireGuard.",
+        "danger": "ok"
+      }
+    }
+  },
   "tags": {
     "compromised": "host_compromised",
     "malware": "host_compromised",

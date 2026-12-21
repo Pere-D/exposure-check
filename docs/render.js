@@ -295,6 +295,58 @@
     return section("assets", "Asset-Inventar", body, false);
   }
 
+  // ------------------------------------------------------------ Offene Ports je Server: was ist das, ist es gefährlich
+  function portRows(ports, products, hosted, rules) {
+    var help = rules.port_help || {}, why = help.why || {}, order = rules.severity_order.concat(["check", "unknown", "ok"]);
+    order.splice(order.indexOf("info"), 1); order.push("info");
+    return ports.map(function (p) {
+      var k = String(p), pr = rules.ports[k], other = (help.other || {})[k], soft = pr && hosted && ((rules.hosting || {}).ports || {})[k];
+      return { port: p, product: products[k] || "", level: soft || (pr ? pr.severity : other ? other.danger : "unknown"),
+               service: pr ? pr.service : other ? other.service : "Unbekannter Dienst", what: pr ? (help.what || {})[k] : other ? other.what : help.unknown,
+               why: soft ? why.hosting : pr ? why[pr.group] : why[other ? other.danger : "unknown"] };
+    }).sort(function (a, b) { return order.indexOf(a.level) - order.indexOf(b.level) || a.port - b.port; });
+  }
+  function renderPorts(r, rules) {
+    var help = rules.port_help || {}, danger = help.danger || {}, active = (r.active && r.active.hosts) || {}, hosting = r.hosting || {}, hosts = {};
+    (r.hosts || []).forEach(function (h) { (h.ips || []).forEach(function (ip) { (hosts[ip] = hosts[ip] || []).push(h.name); }); });
+    var total = 0, none = [], failed = [], list = [];
+    Object.keys(r.ips || {}).concat(Object.keys(active)).filter(function (ip, i, all) { return all.indexOf(ip) === i; }).forEach(function (ip) {
+      var rec = (r.ips || {})[ip] || {}, seen = {}, products = {};
+      (rec.ports || []).forEach(function (p) { seen[parseInt(p, 10)] = true; });
+      (rec.services || []).concat(active[ip] || []).forEach(function (s) {
+        var label = [s.product, s.version].filter(Boolean).join(" ");
+        if (label) products[String(s.port)] = label;
+      });
+      (active[ip] || []).forEach(function (s) { seen[parseInt(s.port, 10)] = true; });
+      var ports = Object.keys(seen).map(Number).filter(function (p) { return p > 0; });
+      if (!ports.length) { (rec.source === "Fehler" ? failed : none).push(ip); return; }
+      total += ports.length;
+      list.push({ ip: ip, rec: rec, rows: portRows(ports, products, hosting[ip], rules), names: hosts[ip] || rec.hostnames || [] });
+    });
+    if (!list.length && !none.length && !failed.length) return { html: "", total: 0 };
+    var order = rules.severity_order;
+    function rank(x) { var i = order.indexOf(x.rows[0].level); return i < 0 ? order.length : i; }
+    list.sort(function (a, b) { return rank(a) - rank(b) || b.rows.length - a.rows.length || (a.ip < b.ip ? -1 : 1); });
+    var body = "<p class='small muted'>Alle offenen Ports, die Shodan oder die eigene Prüfung gefunden hat, die gefährlichsten zuerst. Shodan-Daten können Tage bis Wochen alt sein.</p>" + list.map(function (x) {
+      var note = x.rec.cdn ? "CDN, gehört einem Anbieter und zählt nicht zur Note" : hosting[x.ip] ? "vermutlich " + hosting[x.ip] + ", gehört dem Hoster" :
+        x.rec.shared && !x.rec.manual ? "geteilte Adresse, gehört einem Anbieter" : "";
+      var n = {};
+      x.rows.forEach(function (p) { n[p.level] = (n[p.level] || 0) + 1; });
+      var sum = order.filter(function (s) { return n[s] && s !== "info"; }).map(function (s) { return n[s] + " " + rules.severity_labels[s].toLowerCase(); });
+      if (n.check || n.unknown) sum.push(((n.check || 0) + (n.unknown || 0)) + " abzuklären");
+      return "<div class='srv'><h3><span class='mono'>" + esc(x.ip) + "</span> <span class='muted small'>" + esc(x.names.slice(0, 4).join(", ")) + (x.names.length > 4 ? " +" + (x.names.length - 4) : "") + "</span></h3>" +
+        "<p class='small'>" + x.rows.length + (x.rows.length === 1 ? " offener Port" : " offene Ports") + (sum.length ? ": " + esc(sum.join(", ")) : ", nichts Auffälliges") + (note ? " <span class='muted'>(" + esc(note) + ")</span>" : "") + "</p>" +
+        table(["Port", "Was ist das?", "Gefährlich?"], x.rows.map(function (p) {
+          var c = p.level === "check" || p.level === "unknown" ? "na" : p.level === "info" ? "ok" : p.level;
+          return "<tr><td class='mono'><b>" + esc(p.port) + "</b></td><td><b>" + esc(p.service) + "</b>" + (p.product ? " <span class='muted small'>" + esc(p.product) + "</span>" : "") + "<div class='small'>" + esc(p.what || "") +
+            "</div></td><td><span class='sev sev-" + cls(c) + "'>" + esc(danger[p.level] || p.level) + "</span><div class='small'>" + esc(p.why || "") + "</div></td></tr>";
+        }).join("")) + "</div>";
+    }).join("");
+    if (none.length) body += "<p class='small muted'><b>Keine offenen Ports bekannt:</b> " + esc(none.sort().join(", ")) + "</p>";
+    if (failed.length) body += "<p class='small muted'><b>Abfrage fehlgeschlagen:</b> " + esc(failed.sort().join(", ")) + "</p>";
+    return { html: section("ports", "Offene Ports (" + total + ")", body, true), total: total };
+  }
+
   function renderVendors(r) {
     var v = r.vendors || [], groups = {};
     Object.keys(r.ips || {}).forEach(function (ip) {
@@ -443,7 +495,7 @@
 
   function render(result, rules, el, opts) {
     opts = opts || {};
-    var openIds = {};
+    var openIds = {}, portList = renderPorts(result, rules);
     el.querySelectorAll("details.finding[open] select[data-triage]").forEach(function (s) { openIds[s.getAttribute("data-triage")] = true; });
     el.__ecOpts = opts;
     // Statt einer langen Seite: Note oben, darunter Reiter. Der gewählte Reiter bleibt beim Neuzeichnen derselben Domain stehen.
@@ -452,6 +504,7 @@
     var act = actionable(result), tabs = [
       ["overview", "Übersicht", null, renderSummary(result, rules, opts) + renderLimits(result)],
       ["findings", "Findings", result.findings.length, renderFindings(result, rules, opts)],
+      ["ports", "Offene Ports", portList.total, portList.html],
       ["plan", "Massnahmen", act.length, renderPlan(result, rules)],
       ["mail", "DNS & E-Mail", null, renderMail(result, rules)],
       ["inventory", "Assets & Anbieter", (result.hosts || []).length, renderAssets(result, rules) + renderVendors(result) + renderLookalikes(result) + renderRelated(result) + renderTls(result)],
