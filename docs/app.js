@@ -533,6 +533,7 @@
     document.body.textContent = "exposure-check kann nicht eingebettet werden. Bitte direkt aufrufen.";
     return;
   }
+  document.querySelectorAll("[data-ico]").forEach(function (n) { n.insertAdjacentHTML("afterbegin", ECRender.icon(n.getAttribute("data-ico"))); });
   form.addEventListener("submit", function (e) { e.preventDefault(); run(input.value); });
   loadRules().then(function () { if (!state.result) renderPortfolio(); }).catch(function () { say("Die Regeln (rules.json) konnten nicht geladen werden."); });
   loadSums().then(function () { if (state.result) renderStep2(); });
