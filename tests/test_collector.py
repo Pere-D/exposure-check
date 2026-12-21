@@ -214,6 +214,7 @@ def test_ssrf_guards(collector, tls_server, http_server):
     assert hops[-1]["offsite"] is True and len(hops) == 2
     assert collector.strip_query("https://x.ch/a?token=1#f") == "https://x.ch/a"
     assert collector.redact_cookie("Path=/; HttpOnly") == "Path=/; HttpOnly"
+    assert collector.redact_cookie("=geheim; Path=/") == collector.redact_cookie("geheim; Path=/") == "=<entfernt>; Path=/"      # Cookie ohne Namen
 
 
 def test_checksums_are_current():

@@ -43,7 +43,7 @@ from concurrent.futures import ThreadPoolExecutor
 # TLS 1.0/1.1 werden bewusst getestet, Python warnt dabei vor veralteten Versionen
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 USER_AGENT = f"exposure-check-collector/{VERSION} (+https://github.com/Pere-D/exposure-check)"
 HOST_RE = re.compile(r"^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$")
 VERIFY_KIND = {10: "expired", 62: "hostname", 18: "untrusted", 19: "untrusted", 20: "untrusted", 21: "untrusted"}
@@ -231,6 +231,8 @@ def _try_version(host: str, port: int, version: "ssl.TLSVersion", timeout: float
         if "NO_PROTOCOLS_AVAILABLE" in msg or "NO PROTOCOLS AVAILABLE" in msg or "NO_CIPHERS_AVAILABLE" in msg:
             return None
         return False
+    except TimeoutError:
+        return None          # keine Antwort ist keine Ablehnung
     except (OSError, ValueError):
         return False
 
@@ -335,8 +337,8 @@ def redact_cookie(cookie: str) -> str:
     """Cookie-Werte (Session-IDs, Tokens) werden nie gespeichert, nur Name und Attribute."""
     parts = cookie.split(";")
     name, sep, _ = parts[0].partition("=")
-    if sep and name.strip().lower() not in ("path", "domain", "expires", "max-age", "samesite"):
-        parts[0] = name + "=<entfernt>"
+    if name.strip().lower() not in ("path", "domain", "expires", "max-age", "secure", "httponly", "samesite", "priority", "partitioned"):
+        parts[0] = (name if sep else "") + "=<entfernt>"      # ohne "=" ist der ganze Text der Wert eines namenlosen Cookies
     return ";".join(parts)[:300]
 
 

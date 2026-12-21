@@ -375,6 +375,12 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         # nur die eine eigene Markierung aus diesem Browser bleibt, die importierten gelten nicht
         assert page.locator("select[data-triage]").evaluate_all("els => els.filter(e => e.value).length") == 1
 
+        # Datei des Windows-Collectors 1.0.0 aus einem Netz mit SSL-Inspection: Hinweis auf fehlende Prüfungen, TLS wird nicht bewertet
+        page.set_input_files("#file", str(Path(__file__).parent / "fixtures" / "proxy_inspection.json"))
+        page.wait_for_function("document.querySelector('#msg').textContent.includes('älteren Version (Version 1.0.0)')")
+        text = page.text_content("#report")
+        assert "SSL-Inspection erkannt (Aussteller: FG100FTK00000000" in text and "TLS 1.0 aktiviert" not in text
+
         # Nicht existierende Domain: klare Meldung statt guter Note
         page.fill("#domain", "gibtsnicht.ch")
         page.click("#scan-btn")
