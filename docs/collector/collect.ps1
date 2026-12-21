@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  exposure-check Collector für Windows (Beta).
+  exposure-check Collector für Windows.
 
 .DESCRIPTION
   Prüft für Hosts einer Domain TLS (Zertifikat, Protokollversionen), HTTP (Security-Header, Cookies,
@@ -30,11 +30,14 @@ param(
   [string]$ScanIps = "",
   [switch]$Deep,
   [int]$TimeoutMs = 7000,
+  [int]$HttpsPort = 443,      # andere Ports nur für die eigenen Tests
+  [int]$HttpPort = 80,
+  [int]$SmtpPort = 25,
   [switch]$AllowPrivate
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '1.2.0'
+$Version = '1.2.1'
 $UA = "exposure-check-collector/$Version (+https://github.com/Pere-D/exposure-check)"
 $HostRe = '^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$'
 
@@ -86,6 +89,108 @@ public static class EcTls {
       }
     }
     return res;
+  }
+}
+"@
+}
+
+if (-not ('EcHello' -as [type])) {
+  Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+
+// Fragt eine einzelne TLS-Version mit einem eigenen ClientHello ab und liest nur die erste Antwort des Servers.
+// Unabhängig davon, welche Versionen Windows oder OpenSSL auf diesem Rechner erlauben: Sonst sähe ein Server mit
+// TLS 1.0 sauber aus, nur weil der eigene Rechner TLS 1.0 abgeschaltet hat.
+public static class EcHello {
+  static void U16(List<byte> b, int v) { b.Add((byte)(v >> 8)); b.Add((byte)(v & 255)); }
+  static void Ext(List<byte> b, int type, List<byte> data) { U16(b, type); U16(b, data.Count); b.AddRange(data); }
+  static List<byte> List16(int[] values) { List<byte> b = new List<byte>(); U16(b, values.Length * 2); foreach (int v in values) { U16(b, v); } return b; }
+
+  static byte[] Build(string host, int version) {
+    bool v13 = version == 0x0304;
+    byte[] rnd = new byte[96];
+    using (RandomNumberGenerator g = RandomNumberGenerator.Create()) { g.GetBytes(rnd); }
+    List<byte> h = new List<byte>();
+    U16(h, v13 ? 0x0303 : version);
+    for (int i = 0; i < 32; i++) { h.Add(rnd[i]); }
+    if (v13) { h.Add(32); for (int i = 32; i < 64; i++) { h.Add(rnd[i]); } } else { h.Add(0); }
+    h.AddRange(List16(v13 ? new int[] { 0x1301, 0x1302, 0x1303 } : new int[] {
+      0xC02B, 0xC02F, 0xC02C, 0xC030, 0xCCA9, 0xCCA8, 0xC009, 0xC013, 0xC00A, 0xC014, 0x009C, 0x009D, 0x0033, 0x0039,
+      0x002F, 0x0035, 0xC008, 0xC012, 0x0016, 0x000A, 0x0005, 0x0004, 0x00FF }));
+    h.Add(1); h.Add(0);
+    List<byte> ext = new List<byte>(), d = new List<byte>();
+    byte[] name = Encoding.ASCII.GetBytes(host);
+    U16(d, name.Length + 3); d.Add(0); U16(d, name.Length); d.AddRange(name); Ext(ext, 0, d);
+    Ext(ext, 10, List16(new int[] { 0x001D, 0x0017, 0x0018, 0x0019 }));
+    if (!v13) { Ext(ext, 11, new List<byte>(new byte[] { 1, 0 })); }
+    if (version >= 0x0303) { Ext(ext, 13, List16(new int[] { 0x0403, 0x0503, 0x0603, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601, 0x0807 })); }
+    if (v13) {
+      Ext(ext, 43, new List<byte>(new byte[] { 2, 3, 4 }));
+      d = new List<byte>(); U16(d, 36); U16(d, 0x001D); U16(d, 32);
+      for (int i = 64; i < 96; i++) { d.Add(rnd[i]); }          // X25519: jede 32-Byte-Folge ist ein gültiger Schlüssel
+      Ext(ext, 51, d);
+    }
+    U16(h, ext.Count); h.AddRange(ext);
+    List<byte> r = new List<byte>(new byte[] { 22, 3, 1 });
+    U16(r, h.Count + 4); r.Add(1); r.Add((byte)(h.Count >> 16)); U16(r, h.Count & 0xFFFF); r.AddRange(h);
+    return r.ToArray();
+  }
+
+  static byte[] ReadExact(Stream s, int n) {
+    byte[] b = new byte[n]; int got = 0;
+    while (got < n) { int k = s.Read(b, got, n - got); if (k <= 0) return null; got += k; }
+    return b;
+  }
+
+  static int ServerVersion(byte[] m) {
+    if (m.Length < 39 || m[0] != 2) return 0;
+    int v = (m[4] << 8) | m[5], p = 39 + m[38] + 3;
+    if (p + 2 > m.Length) return v;
+    int end = Math.Min(m.Length, p + 2 + ((m[p] << 8) | m[p + 1]));
+    p += 2;
+    while (p + 4 <= end) {
+      int type = (m[p] << 8) | m[p + 1], len = (m[p + 2] << 8) | m[p + 3];
+      if (type == 43 && len == 2 && p + 6 <= end) return (m[p + 4] << 8) | m[p + 5];
+      p += 4 + len;
+    }
+    return v;
+  }
+
+  // 1 angeboten, 0 abgelehnt, -1 nicht prüfbar (keine Verbindung oder keine Antwort)
+  public static int Supports(string host, int port, int version, int timeoutMs) {
+    using (TcpClient tcp = new TcpClient()) {
+      try {
+        IAsyncResult ar = tcp.BeginConnect(host, port, null, null);
+        if (!ar.AsyncWaitHandle.WaitOne(timeoutMs)) return -1;
+        tcp.EndConnect(ar);
+      } catch (SocketException) { return -1; }
+      try {
+        NetworkStream ns = tcp.GetStream();
+        ns.ReadTimeout = timeoutMs; ns.WriteTimeout = timeoutMs;
+        byte[] q = Build(host, version);
+        ns.Write(q, 0, q.Length);
+        List<byte> msg = new List<byte>();
+        for (int i = 0; i < 8; i++) {
+          byte[] head = ReadExact(ns, 5);
+          if (head == null) return 0;
+          byte[] body = ReadExact(ns, (head[3] << 8) | head[4]);
+          if (body == null) return 0;
+          if (head[0] == 21 && body.Length == 2 && body[0] == 1 && body[1] != 0) continue;   // nur eine Warnung, z. B. unrecognized_name
+          if (head[0] != 22) return 0;
+          msg.AddRange(body);
+          if (msg.Count >= 4 && msg.Count >= 4 + ((msg[1] << 16) | (msg[2] << 8) | msg[3])) { return ServerVersion(msg.ToArray()) == version ? 1 : 0; }
+        }
+        return 0;
+      } catch (IOException ex) {
+        SocketException se = ex.InnerException as SocketException;
+        return (se != null && (se.SocketErrorCode == SocketError.TimedOut || se.SocketErrorCode == SocketError.WouldBlock)) ? -1 : 0;
+      }
+    }
   }
 }
 "@
@@ -261,7 +366,7 @@ function Get-CertInfo($cert) {
     $sans = @()
     foreach ($ext in $cert.Extensions) {
       if ($ext.Oid.Value -eq '2.5.29.17') {
-        foreach ($m in [regex]::Matches($ext.Format($false), '=\s*([A-Za-z0-9\*\.\-]+\.[A-Za-z0-9\-]+)')) { $sans += $m.Groups[1].Value }
+        foreach ($m in [regex]::Matches($ext.Format($false), 'DNS[^=:,]*[=:]\s*([A-Za-z0-9\*\.\-]+)')) { $sans += $m.Groups[1].Value }
       }
     }
     $info.sans = @($sans | Select-Object -First 50)
@@ -269,7 +374,7 @@ function Get-CertInfo($cert) {
     $info.key_type = 'unbekannt'; $info.key_bits = $null
     if ($keyOid -eq '1.2.840.113549.1.1.1') {
       $info.key_type = 'RSA'
-      try { $info.key_bits = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($cert).KeySize } catch { }
+      try { $info.key_bits = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($cert).ExportParameters($false).Modulus.Length * 8 } catch { }
     } elseif ($keyOid -eq '1.2.840.10045.2.1') {
       $info.key_type = 'EC'
       try { $info.key_bits = [System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::GetECDsaPublicKey($cert).KeySize } catch { }
@@ -280,28 +385,36 @@ function Get-CertInfo($cert) {
   return $info
 }
 
-function Test-TlsVersion([string]$HostName, [string]$ProtoName) {
-  $p = Get-Proto $ProtoName
-  if ($null -eq $p) { return $null }
-  $onWindows = ($PSVersionTable.PSEdition -eq 'Desktop') -or $IsWindows
-  if ($ProtoName -eq 'Tls13' -and $onWindows -and [Environment]::OSVersion.Version.Build -lt 20348) { return $null }
-  try { [void][EcTls]::Probe($HostName, 443, $p, $TimeoutMs); return $true } catch { return $false }
+function Test-TlsVersion([string]$HostName, [int]$TlsVersion) {
+  # $true angeboten, $false abgelehnt, $null nicht prüfbar
+  switch ([EcHello]::Supports($HostName, $HttpsPort, $TlsVersion, $TimeoutMs)) { 1 { return $true } 0 { return $false } default { return $null } }
 }
 
 function Invoke-TlsProbe([string]$HostName) {
-  $res = [ordered]@{ host = $HostName; port = 443 }
+  $res = [ordered]@{ host = $HostName; port = $HttpsPort }
   $r = $null
-  foreach ($proto in @('None', 'Tls12')) {
+  foreach ($proto in @('None', 'Tls12', 'Tls11', 'Tls')) {
     $p = Get-Proto $proto
     if ($null -eq $p) { continue }
-    try { $r = [EcTls]::Probe($HostName, 443, $p, $TimeoutMs); break }
+    try { $r = [EcTls]::Probe($HostName, $HttpsPort, $p, $TimeoutMs); break }
     catch {
       $inner = $_.Exception.InnerException
       if ($inner -is [System.TimeoutException] -or $inner -is [System.Net.Sockets.SocketException]) { return $null }
       $r = $null
     }
   }
-  if ($null -eq $r) { return $null }
+  $protocols = [ordered]@{
+    'TLSv1.0' = Test-TlsVersion $HostName 0x0301
+    'TLSv1.1' = Test-TlsVersion $HostName 0x0302
+    'TLSv1.3' = Test-TlsVersion $HostName 0x0304
+  }
+  if ($null -eq $r) {
+    # Dieser Rechner kann sich nicht verbinden, z. B. weil der Server nur TLS 1.0 spricht. Die Versionen sind trotzdem bekannt.
+    $offered = @($protocols.Keys | Where-Object { $protocols[$_] -eq $true })
+    if (-not $offered.Count) { return $null }
+    $res.version = $offered[-1] -replace '^TLSv1\.0$', 'TLSv1'; $res.verified = $null; $res.cert = [ordered]@{}; $res.protocols = $protocols
+    return $res
+  }
   $res.version = if ($ProtoNames[$r.Protocol]) { $ProtoNames[$r.Protocol] } else { $r.Protocol }
   $errs = $r.PolicyErrors
   if ($errs -eq 'None') {
@@ -318,11 +431,7 @@ function Invoke-TlsProbe([string]$HostName) {
     }
   }
   $res.cert = Get-CertInfo $r.Cert
-  $res.protocols = [ordered]@{
-    'TLSv1.0' = Test-TlsVersion $HostName 'Tls'
-    'TLSv1.1' = Test-TlsVersion $HostName 'Tls11'
-    'TLSv1.3' = Test-TlsVersion $HostName 'Tls13'
-  }
+  $res.protocols = $protocols
   return $res
 }
 
@@ -357,8 +466,10 @@ function Protect-Cookie([string]$c) {
   # Cookie-Werte (Session-IDs, Tokens) werden nie gespeichert, nur Name und Attribute.
   $parts = $c -split ';'
   $i = $parts[0].IndexOf('=')
-  if ($i -gt 0 -and @('path', 'domain', 'expires', 'max-age', 'samesite') -notcontains $parts[0].Substring(0, $i).Trim().ToLowerInvariant()) {
-    $parts[0] = $parts[0].Substring(0, $i) + '=<entfernt>'
+  $name = if ($i -ge 0) { $parts[0].Substring(0, $i) } else { $parts[0] }
+  if ($CookieAttrs -notcontains $name.Trim().ToLowerInvariant()) {
+    # Ohne "=" ist der ganze Text der Wert eines namenlosen Cookies
+    $parts[0] = $(if ($i -ge 0) { $name } else { '' }) + '=<entfernt>'
   }
   $s = $parts -join ';'
   if ($s.Length -gt 300) { $s = $s.Substring(0, 300) }
@@ -368,18 +479,24 @@ function Protect-Cookie([string]$c) {
 $CookieAttrs = @('path', 'domain', 'expires', 'max-age', 'secure', 'httponly', 'samesite', 'priority', 'partitioned')
 
 function Split-SetCookie([string]$raw) {
-  # .NET fügt mehrere Set-Cookie-Header mit Komma zusammen. Trennen, aber Teile, die mit einem
-  # Cookie-Attribut beginnen (z. B. "Path=/"), wieder an das vorherige Cookie anhängen.
+  # Ersatzweg, wenn nur der mit Komma zusammengefügte Text vorliegt. Ein neues Cookie beginnt nach einem Komma nur,
+  # wenn bis zum nächsten "=" weder Leerzeichen noch Trennzeichen stehen. Kommas in Datum und Wert bleiben so erhalten.
   if ([string]::IsNullOrEmpty($raw)) { return @() }
-  $out = New-Object System.Collections.Generic.List[string]
-  foreach ($part in [regex]::Split($raw, ',(?=\s*[^;,=\s]+(?:=|;|$))')) {
-    $p = $part.Trim()
-    if (-not $p) { continue }
-    $name = ($p -split '[=;]', 2)[0].Trim().ToLowerInvariant()
-    if ($out.Count -gt 0 -and $CookieAttrs -contains $name) { $out[$out.Count - 1] = $out[$out.Count - 1] + ', ' + $p }
-    else { $out.Add($p) }
-  }
-  return @($out)
+  return @([regex]::Split($raw, ',(?=\s*[^;,=\s]*=)') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+
+function Get-SetCookie($resp) {
+  # .NET fügt mehrere Set-Cookie-Header mit Komma zusammen. Die einzelnen Werte sind je nach Laufzeit noch greifbar:
+  # Windows PowerShell 5.1 über den Index, PowerShell 7 über die innere Antwort.
+  $vals = @()
+  try {
+    $f = $resp.GetType().GetField('_httpResponseMessage', [Reflection.BindingFlags]'NonPublic,Instance')
+    if ($f) { $vals = @($f.GetValue($resp).Headers.GetValues('Set-Cookie')) }
+    else { $vals = @($resp.Headers.GetValues([int][array]::IndexOf(@($resp.Headers.AllKeys | ForEach-Object { $_.ToLowerInvariant() }), 'set-cookie'))) }
+  } catch { $vals = @() }
+  # Am Datum zerschnittene Werte ("expires=Fri" und "31-Dec-2100 ...") sind keine einzelnen Header
+  if ($vals.Count -gt 1 -and -not @($vals | Where-Object { $_ -match '^\s*\d{1,2}[ -][A-Za-z]{3}[ -]' }).Count) { return $vals }
+  return @(Split-SetCookie ([string]$resp.Headers['Set-Cookie']))
 }
 
 function Invoke-HttpOnce([string]$Url, [bool]$ReadBody, [string]$Method = 'GET', [string]$Origin = '', [int]$MaxBody = 65536, [bool]$Raw = $false) {
@@ -404,7 +521,7 @@ function Invoke-HttpOnce([string]$Url, [bool]$ReadBody, [string]$Method = 'GET',
     $cookies = @()
     foreach ($k in $resp.Headers.AllKeys) {
       $lk = $k.ToLowerInvariant()
-      if ($lk -eq 'set-cookie') { $cookies += @(Split-SetCookie $resp.Headers[$k] | Select-Object -First 40 | ForEach-Object { Protect-Cookie $_ }); continue }
+      if ($lk -eq 'set-cookie') { $cookies += @(Get-SetCookie $resp | Select-Object -First 40 | ForEach-Object { Protect-Cookie $_ }); continue }
       if ($HeaderAllow -contains $lk) { $headers[$lk] = $resp.Headers[$k] }
     }
     $body = ''
@@ -506,11 +623,18 @@ function Test-SecurityTxtExpired([string]$Body) {
   return $false
 }
 
+function Get-BaseUrl([string]$Scheme, [string]$HostName) {
+  $port = if ($Scheme -eq 'https') { $HttpsPort } else { $HttpPort }
+  $std = if ($Scheme -eq 'https') { 443 } else { 80 }
+  return "${Scheme}://$HostName" + $(if ($port -eq $std) { '' } else { ":$port" })
+}
+
 function Invoke-HttpProbe([string]$HostName, [bool]$CheckSecurityTxt) {
+  $https = Get-BaseUrl 'https' $HostName
   $res = [ordered]@{ host = $HostName }
   try {
     # Die Anfrage nennt eine fremde Herkunft. Übernimmt der Server sie samt Anmeldedaten, ist CORS falsch eingestellt.
-    $hops = Invoke-Fetch "https://$HostName/" $true $true $CorsProbe 262144
+    $hops = Invoke-Fetch "$https/" $true $true $CorsProbe 262144
     $final = $hops[-1]
     $finalHost = ([System.Uri]$final.url).Host.ToLowerInvariant()
     $allCookies = @()
@@ -527,19 +651,19 @@ function Invoke-HttpProbe([string]$HostName, [bool]$CheckSecurityTxt) {
     }
   } catch { $res.https = $false }
   try {
-    $hop = (Invoke-Fetch "http://$HostName/" $false)[0]
+    $hop = (Invoke-Fetch "$(Get-BaseUrl 'http' $HostName)/" $false)[0]
     $loc = [string]$hop.location
     $res.http = [ordered]@{ status = $hop.status; location = (Remove-Query $loc); redirects_https = ((@(301, 302, 303, 307, 308) -contains $hop.status) -and $loc.ToLowerInvariant().StartsWith('https://')) }
   } catch { $res.http = $null }
   if (-not $res.https -and $null -eq $res.http) { return $null }
   if ($CheckSecurityTxt -and $res.https) {
     try {
-      $hop = (Invoke-Fetch "https://$HostName/.well-known/security.txt" $true $true)[-1]
+      $hop = (Invoke-Fetch "$https/.well-known/security.txt" $true $true)[-1]
       $res.security_txt = ($hop.status -eq 200 -and $hop.body.ToLowerInvariant().Contains('contact:'))
       if ($res.security_txt -and (Test-SecurityTxtExpired $hop.body)) { $res.security_txt_expired = $true }
     } catch { $res.security_txt = $false }
     try {
-      $hop = (Invoke-Fetch "https://$HostName/robots.txt" $true $true)[-1]
+      $hop = (Invoke-Fetch "$https/robots.txt" $true $true)[-1]
       $head = $hop.body.Substring(0, [math]::Min(500, $hop.body.Length)).ToLowerInvariant()
       if ($hop.status -eq 200 -and -not $head.Contains('<html')) {
         $paths = New-Object System.Collections.Generic.List[string]
@@ -566,7 +690,7 @@ function Invoke-SmtpProbe([string]$HostName) {
     $p = Get-Proto $proto
     if ($null -eq $p) { continue }
     # Fehler vor dem Handshake (Port 25 gesperrt, keine Antwort): kein Befund
-    try { $r = [EcNet12]::Smtp($HostName, 25, $p, 8000) } catch { return $null }
+    try { $r = [EcNet12]::Smtp($HostName, $SmtpPort, $p, 8000) } catch { return $null }
     if (-not $r.TlsError) { break }
   }
   if ($null -eq $r -or -not $r.Ehlo) { return $null }
@@ -640,8 +764,8 @@ $ListingDirs = @('/', '/uploads/', '/files/', '/backup/', '/backups/', '/data/',
 
 function Invoke-ExposedProbe([string]$HostName) {
   # Gespeichert werden nur Art und Pfad eines Fundes, nie der Inhalt.
-  $base = "https://$HostName"
-  try { [void](Invoke-HttpOnce "$base/" $false) } catch { $base = "http://$HostName" }
+  $base = Get-BaseUrl 'https' $HostName
+  try { [void](Invoke-HttpOnce "$base/" $false) } catch { $base = Get-BaseUrl 'http' $HostName }
   $found = New-Object System.Collections.Generic.List[object]
   foreach ($e in $Exposed) {
     try { $hop = Invoke-HttpOnce ($base + $e[1]) $true 'GET' '' 8192 $true } catch { continue }
@@ -655,7 +779,8 @@ function Invoke-ExposedProbe([string]$HostName) {
   }
   $trace = $false
   try { $hop = Invoke-HttpOnce "$base/" $true 'TRACE' '' 4096; $trace = ($hop.status -eq 200 -and $hop.body.Contains('TRACE / HTTP')) } catch { }
-  return [ordered]@{ exposed = @($found); trace = $trace }
+  # ToArray statt @(...): @() scheitert bei einer List[object] mit «Argument types do not match»
+  return [ordered]@{ exposed = $found.ToArray(); trace = $trace }
 }
 
 $ScanPorts = @(21, 22, 23, 102, 110, 111, 135, 139, 143, 389, 445, 502, 636, 789, 873, 1433, 1521, 1723, 1883, 1911, 1962, 2049, 2082,
@@ -675,12 +800,12 @@ function Test-PublicIp([string]$ip) {
 
 # ------------------------------------------------------------------ Ablauf
 $Domain = $Domain.Trim().ToLowerInvariant().TrimEnd('.')
-if ($Domain -notmatch $HostRe) { throw "Ungültige Domain: $Domain" }
+if ($Domain -notmatch $HostRe -and -not ($AllowPrivate -and $Domain -eq 'localhost')) { throw "Ungültige Domain: $Domain" }
 $list = @()
 foreach ($h in ($Hosts -split '[,; ]+')) {
   $h = $h.Trim().ToLowerInvariant().TrimEnd('.')
   if (-not $h) { continue }
-  if ($h -notmatch $HostRe -or -not ($h -eq $Domain -or $h.EndsWith(".$Domain"))) { throw "Host '$h' gehört nicht zur Domain $Domain. Abbruch." }
+  if (($h -notmatch $HostRe -and $h -ne $Domain) -or -not ($h -eq $Domain -or $h.EndsWith(".$Domain"))) { throw "Host '$h' gehört nicht zur Domain $Domain. Abbruch." }
   if ($list -notcontains $h) { $list += $h }
 }
 if ($list.Count -eq 0) { $list = @($Domain, "www.$Domain") }
@@ -706,7 +831,7 @@ foreach ($h in $list) {
 }
 
 $smtp = [ordered]@{}
-$mxList = @($Mx -split '[,; ]+' | ForEach-Object { $_.Trim().ToLowerInvariant().TrimEnd('.') } | Where-Object { $_ -match $HostRe } | Select-Object -First 5)
+$mxList = @($Mx -split '[,; ]+' | ForEach-Object { $_.Trim().ToLowerInvariant().TrimEnd('.') } | Where-Object { $_ -match $HostRe -or ($AllowPrivate -and $_ -eq 'localhost') } | Select-Object -First 5)
 if ($mxList.Count) {
   Write-Host ""
   Write-Host ("Mailserver pruefen (STARTTLS auf Port 25): {0}" -f ($mxList -join ', '))
@@ -727,7 +852,7 @@ if ($Deep) {
       $r = Invoke-ExposedProbe $h
       $web[$h].exposed = $r.exposed; $web[$h].trace = $r.trace
       Write-Host ("  {0}: {1} Fundstellen{2}" -f $h, @($r.exposed).Count, $(if ($r.trace) { ', TRACE aktiv' } else { '' }))
-    } catch { }
+    } catch { Write-Host ("  {0}: Pruefung fehlgeschlagen ({1})" -f $h, $_.Exception.Message) -ForegroundColor Yellow }
   }
   $nsList = @($Ns -split '[,; ]+' | ForEach-Object { $_.Trim().ToLowerInvariant().TrimEnd('.') } | Where-Object { $_ -match $HostRe } | Select-Object -First 6)
   if ($nsList.Count) {

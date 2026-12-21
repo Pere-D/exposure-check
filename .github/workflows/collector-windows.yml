@@ -1,0 +1,33 @@
+# Prüft den Windows-Collector dort, wo er läuft: Windows PowerShell 5.1 und PowerShell 7.
+name: Windows-Collector
+on:
+  push:
+    branches: [main]
+    paths: ["docs/collector/**", "exposure_check/**", "tests/**", ".github/workflows/collector-windows.yml"]
+  pull_request:
+    paths: ["docs/collector/**", "exposure_check/**", "tests/**", ".github/workflows/collector-windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, shell: powershell}      # Windows PowerShell 5.1
+          - {os: windows-latest, shell: pwsh}            # PowerShell 7
+          - {os: ubuntu-latest, shell: pwsh}
+    name: ${{ matrix.shell }} auf ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest cryptography
+      - run: python -m pytest -v tests/test_collector_ps.py
+        env:
+          EC_POWERSHELL: ${{ matrix.shell }}
+          PYTHONUTF8: "1"

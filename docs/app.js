@@ -42,10 +42,12 @@
     return fetch("collector/checksums.json", { cache: "no-cache" }).then(function (r) { return r.json(); })
       .then(function (j) { state.sums = j; return j; }, function () { return {}; });
   }
+  var OLD_FILE = "Die Collector-Datei stammt aus einer älteren Version";
   function stripQuery(u) { return String(u || "").split(/[?#]/)[0].slice(0, 300); }
   function redactCookie(c) {
     var parts = String(c).split(";"), first = parts[0], i = first.indexOf("=");
-    if (i > 0 && !/^\s*(path|domain|expires|max-age|samesite)\s*$/i.test(first.slice(0, i))) parts[0] = first.slice(0, i) + "=<entfernt>";
+    // Ohne "=" ist der ganze Text der Wert eines namenlosen Cookies
+    if (!/^\s*(path|domain|expires|max-age|secure|httponly|samesite|priority|partitioned)\s*$/i.test(i >= 0 ? first.slice(0, i) : first)) parts[0] = (i >= 0 ? first.slice(0, i) : "") + "=<entfernt>";
     return parts.join(";").slice(0, 300);
   }
   // Collector-Daten enthalten nur, was bewertet wird: keine Cookie-Werte, keine übrigen Header, keine Query-Strings.
@@ -129,7 +131,22 @@
   }
   function sanitizeTls(tls) {
     var out = {};
-    Object.keys(tls || {}).forEach(function (h) { if (ECCollect.HOST_RE.test(h) && tls[h] && typeof tls[h] === "object") out[h] = tls[h]; });
+    function tri(v) { return v === true ? true : v === false ? false : null; }
+    function num(v) { return typeof v === "number" && isFinite(v) ? v : null; }
+    Object.keys(tls && typeof tls === "object" ? tls : {}).forEach(function (h) {
+      var t = tls[h];
+      if (!ECCollect.HOST_RE.test(h) || !t || typeof t !== "object") return;
+      var c = t.cert && typeof t.cert === "object" ? t.cert : {}, p = t.protocols && typeof t.protocols === "object" ? t.protocols : {};
+      var o = { host: h, port: num(t.port) || 443, verified: tri(t.verified), cert: {}, protocols: {} };
+      if (/^(SSLv3|TLSv1(\.[0-3])?)$/.test(String(t.version || ""))) o.version = t.version;
+      if (t.verify_error) o.verify_error = str(t.verify_error, 200);
+      if (["expired", "hostname", "untrusted"].indexOf(t.verify_kind) >= 0) o.verify_kind = t.verify_kind;
+      ["subject", "issuer", "not_after", "key_type", "sig_hash"].forEach(function (k) { if (c[k]) o.cert[k] = str(c[k], 200); });
+      ["days_left", "key_bits"].forEach(function (k) { if (num(c[k]) !== null) o.cert[k] = c[k]; });
+      if (Array.isArray(c.sans)) o.cert.sans = strs(c.sans, 50, 253);
+      ["TLSv1.0", "TLSv1.1", "TLSv1.3"].forEach(function (k) { o.protocols[k] = tri(p[k]); });
+      out[h] = o;
+    });
     return out;
   }
 
@@ -452,6 +469,12 @@
           if (r.mail && r.mail.mta_sts && typeof data.mta_sts_mode === "string") r.mail.mta_sts.mode = data.mta_sts_mode.slice(0, 20);
           r.meta.sources["Lokaler Collector"] = "ok (" + Object.keys(r.tls).length + " TLS, " + Object.keys(r.web).length + " HTTP, " + Object.keys(r.smtp).length + " Mailserver, " +
             String(data.platform || "").slice(0, 60) + ", " + String(data.generated || "").slice(0, 30) + ")";
+          // Ältere Collector-Dateien enthalten nicht alle Prüfungen. Ohne Hinweis sähe das Fehlende wie bestanden aus.
+          r.meta.notes = r.meta.notes.filter(function (n) { return n.indexOf(OLD_FILE) !== 0; });
+          if (!/^(1\.([2-9]|\d{2,})|[2-9]|\d{2,})(\.|$)/.test(String(data.version || ""))) {
+            r.meta.notes.push(OLD_FILE + " (Version " + (str(data.version, 12) || "unbekannt") + "). Es fehlen Prüfungen für Mailserver, CORS und eingebundene Skripte. Den Befehl neu kopieren und noch einmal ausführen.");
+            say(r.meta.notes[r.meta.notes.length - 1]);
+          }
           if (data.trust_store === false) r.meta.notes.push("Lokaler Collector ohne Wurzelzertifikate, Zertifikatsvertrauen nicht bewertet.");
           if (!Object.keys(r.tls).length && !Object.keys(r.web).length) say("Der Collector hat keinen Host erreicht. TLS und Web bleiben ungeprüft.");
           show(r, { record: true });
