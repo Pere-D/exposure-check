@@ -382,6 +382,24 @@
     var en = desc.filter(function (x) { return /^en/i.test(x.lang || ""); })[0] || desc[0];
     return en ? String(en.value || "").slice(0, 300) : "";
   }
+  // Zusatzangaben aus dem CVE-Eintrag: Art der Schwachstelle, bestritten, von Red Hat behobene Paketversionen
+  function detailsFromRecord(d) {
+    var c = (d && d.containers) || {}, all = [c.cna || {}].concat(c.adp || []), out = { cwe: "", disputed: ((c.cna || {}).tags || []).indexOf("disputed") >= 0, fixed: [] };
+    all.forEach(function (x) {
+      (x.problemTypes || []).forEach(function (p) {
+        (p.descriptions || []).forEach(function (t) { if (!out.cwe && /^CWE-\d+$/.test(t.cweId || "")) out.cwe = t.cweId; });
+      });
+      (x.affected || []).forEach(function (a) {
+        if (!/^Red Hat Enterprise Linux \d+$/.test(a.product || "")) return;
+        (a.versions || []).forEach(function (v) {
+          if (v.versionType !== "rpm" || v.status !== "unaffected") return;
+          var t = a.product + ": " + String(v.version || "").replace(/^\d+:/, "").slice(0, 60);
+          if (out.fixed.indexOf(t) < 0 && out.fixed.length < 10) out.fixed.push(t);
+        });
+      });
+    });
+    return out;
+  }
   function cvelistUrl(cve) {
     var m = /^CVE-(\d{4})-(\d{4,})$/.exec(cve);
     return m ? "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/" + m[1] + "/" + Math.floor(parseInt(m[2], 10) / 1000) + "xxx/" + cve + ".json" : null;
@@ -392,7 +410,7 @@
   }
   async function enrichCves(cves, sources) {
     var out = {}, limit = 150;
-    cves.forEach(function (c) { out[c] = { cvss: null, epss: null, kev: false, ransomware: false, summary: "" }; });
+    cves.forEach(function (c) { out[c] = { cvss: null, epss: null, kev: false, ransomware: false, summary: "", cwe: "", disputed: false, fixed: [] }; });
     try {   // KEV über alle CVEs, nicht nur über die angereicherten
       if (!kevCache) kevCache = await withRetry(function () { return fetchJson(KEV_URL, { timeout: 45000 }); }, 1);
       if (!Array.isArray(kevCache.vulnerabilities)) throw new Error("unerwartetes Format");
@@ -416,7 +434,7 @@
       if (!url) return;
       try {
         var rec = await withRetry(function () { return fetchJson(url, { timeout: 20000, notFoundOk: true }); }, 1);
-        if (rec) { out[cve].cvss = cvssFromRecord(rec); out[cve].summary = summaryFromRecord(rec); }
+        if (rec) { out[cve].cvss = cvssFromRecord(rec); out[cve].summary = summaryFromRecord(rec); Object.assign(out[cve], detailsFromRecord(rec)); }
         if (out[cve].cvss === null) missing++;
       } catch (e) { errors++; }
     });
@@ -596,6 +614,6 @@
 
   root.ECCollect = { collect: collect, normalizeDomain: normalizeDomain, isPublicIp: isPublicIp, HOST_RE: HOST_RE, IPV4_RE: IPV4_RE, VERSION: VERSION,
                      _internal: { unquoteTxt: unquoteTxt, decodeGenericCaa: decodeGenericCaa, parseSpf: parseSpf, parseDmarc: parseDmarc,
-                                  cvssFromRecord: cvssFromRecord, cvelistUrl: cvelistUrl, cveRecency: cveRecency } };
+                                  cvssFromRecord: cvssFromRecord, detailsFromRecord: detailsFromRecord, cvelistUrl: cvelistUrl, cveRecency: cveRecency } };
   if (typeof module === "object" && module.exports) module.exports = root.ECCollect;
 })(typeof self !== "undefined" ? self : this);

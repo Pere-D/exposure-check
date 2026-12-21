@@ -419,6 +419,69 @@
     return { html: section("ports", "Offene Ports (" + total + ")", body, true), total: total };
   }
 
+  // ------------------------------------------------------------ Schwachstellen je Server: worum geht es, wie ernst ist es
+  function softwareOf(cpes, help) {
+    var out = [];
+    (cpes || []).forEach(function (cpe) {
+      var p = String(cpe).replace(/^cpe:(2\.3:|\/)/, "").split(":"), key = p[1] + ":" + p[2], version = (/^\d[\w.]*/.exec(p[3] || "") || [""])[0];
+      if (!p[2]) return;
+      var known = (help.software || []).filter(function (s) { return new RegExp(s[0]).test(key); })[0], name = known ? known[1] : p[2].replace(/_/g, " ");
+      if (out.some(function (s) { return s.name === name && (s.version || !version); })) return;
+      out = out.filter(function (s) { return s.name !== name; });
+      out.push({ name: name, version: version, match: new RegExp(known ? known[2] : name.replace(/[^a-z0-9 ]/gi, "."), "i") });
+    });
+    return out;
+  }
+  // Beginnt die Paketversion mit genau dieser Version? 8.0 passt zu 8.0p1-26.el8, aber nicht zu 8.01 oder 8.0.1
+  function sameVersion(pkg, version) { return !!version && pkg.indexOf(version) === 0 && !/^[.\d]/.test(pkg.slice(version.length)); }
+  function cveRow(id, x, software, help) {
+    var text = String(x.summary || ""), sw = software.filter(function (s) { return s.match.test(text); })[0] || null, num = function (v) { return typeof v === "number" ? v : null; };
+    var cvss = num(x.cvss), epss = num(x.epss), effect = (help.effects || []).filter(function (e) { return new RegExp(e[0], "i").test(text); })[0];
+    var fixed = sw ? (Array.isArray(x.fixed) ? x.fixed : []).filter(function (f) { return sameVersion(String(f).split(": ")[1] || "", sw.version); })[0] : null;
+    var level = x.kev ? "kev" : x.disputed ? "disputed" : fixed ? "fixed" : help.client && new RegExp(help.client, "i").test(text) ? "client" :
+      cvss === null && epss === null ? "unknown" : cvss >= help.first_cvss || epss >= help.first_epss ? "first" : cvss >= help.check_cvss ? "check" : "low";
+    return { id: id, sw: sw, level: level, cvss: cvss, epss: epss, text: text, ransomware: x.ransomware, fixed: fixed, title: effect ? effect[1] : (help.cwe || {})[x.cwe] || help.other };
+  }
+  function renderCves(r, rules) {
+    var help = rules.cve_help, cves = r.cves || {}, hosting = r.hosting || {}, all = {}, SHOW = 12;
+    if (!help) return { html: "", total: 0 };
+    var order = ["kev", "first", "check", "low", "unknown", "fixed", "client", "disputed"];
+    function row(x) {
+      var l = help.levels[x.level], pct = x.epss === null ? "" : x.epss < 0.01 ? "unter 1 %" : Math.round(x.epss * 100) + " %";
+      var link = /^CVE-\d+-\d+$/.test(x.id) ? "<a href='https://www.cve.org/CVERecord?id=" + x.id + "' target='_blank' rel='noopener'>" + x.id + "</a>" : esc(x.id);
+      return "<tr><td class='mono small'>" + link + "</td><td><b>" + esc(x.title) + "</b>" + (x.sw ? " <span class='muted small'>" + esc(x.sw.name + " " + x.sw.version) + "</span>" : "") +
+        (x.text ? "<div class='small muted' lang='en'>" + esc(x.text) + (x.text.length >= 300 ? " …" : "") + "</div>" : "") + "</td><td><span class='sev sev-" + cls(l.sev) + "'>" + esc(l.label) + "</span><div class='small'>" +
+        esc(l.why + (x.fixed ? " " + x.fixed + "." : "") + (x.level === "kev" && x.ransomware ? " Auch durch Ransomware-Gruppen." : "")) + "</div><div class='small muted'>" +
+        esc([x.cvss !== null ? "Schwere " + x.cvss.toFixed(1) + " von 10" : "", pct ? "Angriff in 30 Tagen: " + pct : ""].filter(Boolean).join(" · ")) + "</div></td></tr>";
+    }
+    var hosts = {}, list = [];
+    (r.hosts || []).forEach(function (h) { (h.ips || []).forEach(function (ip) { (hosts[ip] = hosts[ip] || []).push(h.name); }); });
+    Object.keys(r.ips || {}).forEach(function (ip) {
+      var rec = r.ips[ip], sw = softwareOf(rec.cpes, help);
+      if (rec.cdn || !(rec.vulns || []).length) return;
+      var rows = rec.vulns.map(function (id) { all[id] = true; return cveRow(id, cves[id] || {}, sw, help); }).sort(function (a, b) {
+        return order.indexOf(a.level) - order.indexOf(b.level) || (b.epss || 0) - (a.epss || 0) || (b.cvss || 0) - (a.cvss || 0) || (a.id < b.id ? 1 : -1);
+      });
+      list.push({ ip: ip, rec: rec, rows: rows, names: hosts[ip] || rec.hostnames || [] });
+    });
+    if (!list.length) return { html: "", total: 0 };
+    list.sort(function (a, b) { return order.indexOf(a.rows[0].level) - order.indexOf(b.rows[0].level) || b.rows.length - a.rows.length || (a.ip < b.ip ? -1 : 1); });
+    var head = ["CVE", "Worum geht es?", "Wie ernst?"], total = Object.keys(all).length;
+    var body = "<p class='small muted'>Shodan leitet diese Liste nur aus der erkannten Software-Version ab. Bestätigt ist keine der Schwachstellen. Die dringendsten stehen zuoberst.</p>" + list.map(function (x) {
+      var n = {}, seen = {};
+      x.rows.forEach(function (c) { n[c.level] = (n[c.level] || 0) + 1; if (c.sw) seen[c.sw.name] = c.sw; });
+      var note = hosting[x.ip] ? "vermutlich " + hosting[x.ip] + ", Updates macht der Hoster" : x.rec.shared && !x.rec.manual ? "geteilte Adresse, Updates macht der Anbieter" : "";
+      var hints = (help.backports || []).filter(function (b) { return seen[b[0]] && sameVersion(seen[b[0]].version, b[1]); }).map(function (b) {
+        return "<p class='reco small'><b>" + esc(b[0] + " " + b[1]) + "</b> ist auch die Version von " + esc(b[2]) + ". Dort werden Lücken geschlossen, ohne dass sich die Versionsnummer ändert. Ein Teil der Liste kann also längst behoben sein. Beim Betreiber nachfragen, ob Updates automatisch eingespielt werden.</p>";
+      }).join("");
+      return "<div class='srv cve'><h3><span class='mono'>" + esc(x.ip) + "</span> <span class='muted small'>" + esc(x.names.slice(0, 4).join(", ")) + (x.names.length > 4 ? " +" + (x.names.length - 4) : "") + "</span></h3>" +
+        "<p class='small'>" + x.rows.length + (x.rows.length === 1 ? " mögliche Schwachstelle: " : " mögliche Schwachstellen: ") + esc(order.filter(function (l) { return n[l]; }).map(function (l) { return n[l] + " " + help.levels[l].label.charAt(0).toLowerCase() + help.levels[l].label.slice(1); }).join(", ")) +
+        (note ? " <span class='muted'>(" + esc(note) + ")</span>" : "") + "</p>" + hints + table(head, x.rows.slice(0, SHOW).map(row).join("")) +
+        (x.rows.length > SHOW ? "<details class='more-rows'><summary>" + (x.rows.length - SHOW) + " weitere anzeigen</summary>" + table(head, x.rows.slice(SHOW).map(row).join("")) + "</details>" : "") + "</div>";
+    }).join("");
+    return { html: section("cves", "Mögliche Schwachstellen (" + total + ")", body, true), total: total };
+  }
+
   function renderVendors(r) {
     var v = r.vendors || [], groups = {};
     Object.keys(r.ips || {}).forEach(function (ip) {
@@ -570,7 +633,7 @@
 
   function render(result, rules, el, opts) {
     opts = opts || {};
-    var openIds = {}, portList = renderPorts(result, rules);
+    var openIds = {}, portList = renderPorts(result, rules), cveList = renderCves(result, rules);
     el.querySelectorAll("details.finding[open] select[data-triage]").forEach(function (s) { openIds[s.getAttribute("data-triage")] = true; });
     el.__ecOpts = opts;
     // Statt einer langen Seite: Note oben, darunter Reiter. Der gewählte Reiter bleibt beim Neuzeichnen derselben Domain stehen.
@@ -579,10 +642,11 @@
     var act = actionable(result), tabs = [
       ["overview", "Übersicht", null, renderSummary(result, rules, opts) + renderLimits(result)],
       ["findings", "Findings", result.findings.length, renderFindings(result, rules, opts)],
-      ["ports", "Offene Ports", portList.total, portList.html],
+      ["ports", "Ports", portList.total, portList.html],
+      ["cves", "Schwachstellen", cveList.total, cveList.html],
       ["plan", "Massnahmen", act.length, renderPlan(result, rules)],
-      ["mail", "DNS & E-Mail", null, renderMail(result, rules)],
-      ["inventory", "Assets & Anbieter", (result.hosts || []).length, renderAssets(result, rules) + renderVendors(result) + renderLookalikes(result) + renderRelated(result) + renderTls(result)],
+      ["mail", "DNS & Mail", null, renderMail(result, rules)],
+      ["inventory", "Assets", (result.hosts || []).length, renderAssets(result, rules) + renderVendors(result) + renderLookalikes(result) + renderRelated(result) + renderTls(result)],
       ["history", "Verlauf", opts.diff ? opts.diff.total : null, renderHistory(result, rules, opts)],
       ["method", "Methodik", null, renderMethod(result, rules)]
     ].filter(function (t) { return t[3]; });
@@ -596,7 +660,7 @@
       tabs.map(function (t) {
         return '<div class="rpanel" role="tabpanel" id="tab-' + t[0] + '" data-panel="' + t[0] + '" aria-labelledby="rtab-' + t[0] + '"' + (t[0] === el.__ecTab ? "" : " hidden") + ">" + t[3] + "</div>";
       }).join("");
-    // In einem Reiter ist alles aufgeklappt, nur Assets & Anbieter bleibt als Liste zum Aufklappen
+    // In einem Reiter ist alles aufgeklappt, nur Assets bleibt als Liste zum Aufklappen
     el.querySelectorAll(".rpanel:not([data-panel=inventory]) > details.section").forEach(function (d) { d.open = true; });
     var inv = el.querySelector(".rpanel[data-panel=inventory] > details.section");
     if (inv) inv.open = true;

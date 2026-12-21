@@ -152,6 +152,28 @@ def cvss_from_record(d: dict) -> Optional[float]:
     return None
 
 
+def details_from_record(d: dict) -> dict:
+    """Zusatzangaben aus dem CVE-Eintrag: Art der Schwachstelle, bestritten, von Red Hat behobene Paketversionen."""
+    c = (d or {}).get("containers") or {}
+    cna = c.get("cna") or {}
+    out = {"cwe": "", "disputed": "disputed" in (cna.get("tags") or []), "fixed": []}
+    for x in [cna] + (c.get("adp") or []):
+        for p in x.get("problemTypes") or []:
+            for t in p.get("descriptions") or []:
+                if not out["cwe"] and re.match(r"CWE-\d+$", t.get("cweId") or "", re.A):
+                    out["cwe"] = t["cweId"]
+        for a in x.get("affected") or []:
+            if not re.match(r"Red Hat Enterprise Linux \d+$", a.get("product") or "", re.A):
+                continue
+            for v in a.get("versions") or []:
+                if v.get("versionType") != "rpm" or v.get("status") != "unaffected":
+                    continue
+                t = a["product"] + ": " + re.sub(r"^\d+:", "", str(v.get("version") or ""))[:60]
+                if t not in out["fixed"] and len(out["fixed"]) < 10:
+                    out["fixed"].append(t)
+    return out
+
+
 def cvelist_url(cve: str) -> Optional[str]:
     m = CVE_RE.match(cve)
     if not m:
@@ -167,7 +189,8 @@ def _recency(cve: str):
 def enrich_cves(cves: List[str], session: requests.Session, limit: int = 150,
                 log: Callable[[str], None] = print) -> tuple:
     """Gibt (cves_dict, status_dict) zurück. KEV wird über alle CVEs geprüft, CVSS/EPSS für KEV und die neuesten."""
-    out = {c: {"cvss": None, "epss": None, "kev": False, "ransomware": False, "summary": ""} for c in set(cves)}
+    out = {c: {"cvss": None, "epss": None, "kev": False, "ransomware": False, "summary": "",
+               "cwe": "", "disputed": False, "fixed": []} for c in set(cves)}
     status: Dict[str, str] = {}
     try:
         kev = _get(session, KEV_URL, timeout=45).json()
@@ -202,7 +225,8 @@ def enrich_cves(cves: List[str], session: requests.Session, limit: int = 150,
                 desc = ((rec.get("containers") or {}).get("cna") or {}).get("descriptions") or []
                 en = next((x for x in desc if str(x.get("lang", "")).lower().startswith("en")), desc[0] if desc else None)
                 out[cve]["summary"] = str((en or {}).get("value", ""))[:300]
-        except (requests.RequestException, ValueError):
+                out[cve].update(details_from_record(rec))
+        except (requests.RequestException, ValueError, TypeError, AttributeError):
             errors[0] += 1
 
     with ThreadPoolExecutor(max_workers=6) as pool:
