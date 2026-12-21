@@ -8,7 +8,7 @@
   var MAX_DOMAINS = 15, MAX_IMPORT = 5 * 1024 * 1024, TRIAGE_KEY = "ec-triage-v1";
   var $ = function (s) { return document.querySelector(s); };
   var stage = null;
-  var state = { rules: null, result: null, sums: null, portfolio: {}, order: [], base: {}, saved: true,
+  var state = { rules: null, result: null, sums: null, portfolio: {}, order: [], base: {}, view: {}, saved: true,
     platform: /Win/i.test(navigator.platform || navigator.userAgent) ? "win" : "mac", deep: false };
 
   var form = $("#scan-form"), input = $("#domain"), btn = $("#scan-btn"), msg = $("#msg");
@@ -184,9 +184,9 @@
     if (opts.touch && scans(state.result).same.some(function (e) { return e.t === result.meta.started; })) record(state.result);      // Note im Verlauf nachführen
     var base = state.base[d] || null, diff = compareWith(base, state.result), list = scans(state.result);
     state.portfolio[result.meta.domain] = state.result;
+    state.view = { diff: diff, history: { entries: list.same, other: list.other, saved: state.saved, current: result.meta.started, base: base && diff ? base.t : null } };
     ECRender.render(state.result, state.rules, reportEl, { diff: diff, tab: tab, onTriage: onTriage, onCompare: onCompare,
-      trend: list.same.map(function (e) { return e.score; }),
-      history: { entries: list.same, other: list.other, saved: state.saved, current: result.meta.started, base: base && diff ? base.t : null } });
+      trend: list.same.map(function (e) { return e.score; }), history: state.view.history });
     var overview = reportEl.querySelector("#tab-overview");   // nächster Schritt zuoberst in der Übersicht, direkt unter der Note
     if (overview) overview.insertBefore(step2, overview.firstChild); else reportEl.appendChild(step2);
     reportEl.classList.remove("hidden");
@@ -520,18 +520,29 @@
   $("#export-md").addEventListener("click", function () { download(stem() + "-lieferant.md", ECRender.toMarkdown(state.result, state.rules), "text/markdown"); });
   $("#export-q").addEventListener("click", function () { download(stem() + "-fragebogen.md", ECRender.toQuestionnaire(state.result, state.rules), "text/markdown"); });
   $("#export-html").addEventListener("click", function () {
-    Promise.all([fetch("style.css").then(function (r) { return r.text(); }), fetch("render.js").then(function (r) { return r.text(); })]).then(function (parts) {
+    Promise.all(["style.css", "render.js", "pdf.css", "pdf.js"].map(function (f) { return fetch(f).then(function (r) { return r.text(); }); })).then(function (parts) {
       var html = "<!doctype html>\n<html lang=\"de\"><head><meta charset=\"utf-8\">\n" +
         "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\">\n" +
-        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"robots\" content=\"noindex\">\n<title>Exposure-Report " + ECRender.esc(state.result.meta.domain) + "</title>\n<style>" + parts[0] + "</style></head>\n" +
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"robots\" content=\"noindex\">\n<title>Exposure-Report " + ECRender.esc(state.result.meta.domain) + "</title>\n<style>" + parts[0] + parts[2] + "</style></head>\n" +
         "<body class=\"standalone\"><main class=\"wrap\"><div id=\"report\"></div></main>\n" +
         "<script type=\"application/json\" id=\"ec-rules\">" + embed(state.rules) + "</script>\n" +
         "<script type=\"application/json\" id=\"ec-data\">" + embed(state.result) + "</script>\n" +
-        "<script>" + parts[1] + "</script>\n<script>ECRender.render(JSON.parse(document.getElementById('ec-data').textContent),\nJSON.parse(document.getElementById('ec-rules').textContent), document.getElementById('report'), {standalone: true});</script>\n</body></html>\n";
+        "<script>" + parts[1] + "</script>\n<script>" + parts[3] + "</script>\n<script>ECPdf.boot();</script>\n</body></html>\n";
       download(stem() + ".html", html, "text/html");
     }, function () { say("Der Export ist fehlgeschlagen."); });
   });
-  $("#export-print").addEventListener("click", function () { window.print(); });
+  // PDF zum Weitergeben: eigenes Druckdokument (pdf.js), auch wenn jemand direkt Ctrl+P drückt
+  ECPdf.attach(function () { return state.result && state.rules ? { result: state.result, rules: state.rules, history: state.view.history, diff: state.view.diff } : null; });
+  var pdfDialog = $("#pdf-dialog"), pdfDomain = null;
+  $("#export-print").addEventListener("click", function () {
+    if (pdfDomain !== state.result.meta.domain) { pdfDomain = state.result.meta.domain; $("#pdf-for").value = ""; }      // Empfänger nie auf die nächste Firma übernehmen
+    if (pdfDialog.showModal) pdfDialog.showModal(); else ECPdf.print();
+  });
+  $("#pdf-cancel").addEventListener("click", function () { pdfDialog.close(); });
+  $("#pdf-go").addEventListener("click", function () {
+    pdfDialog.close();
+    ECPdf.print({ forWhom: $("#pdf-for").value.trim(), by: $("#pdf-by").value.trim(), short: $("input[name=pdf-size]:checked").value === "short", internal: $("#pdf-internal").checked });
+  });
   $("#portfolio-csv").addEventListener("click", function () { download(stem("exposure-portfolio") + ".csv", portfolioCsv(), "text/csv"); });
   $("#clear-history").addEventListener("click", function () {
     var b = this;
