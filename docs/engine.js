@@ -458,7 +458,72 @@
     });
     result.findings = findings;
     result.score = computeScore(findings, result, rules);
+    prioritize(findings, result, rules);
+    planGains(findings, result, rules);
+    result.score.ransomware = ransomware(findings, result, rules);
     return result;
+  }
+
+  // ------------------------------------------------------------- Asset-Wert und Priorität
+  // Ein Befund auf einem wichtigen System (VPN, Mail, Portal, OT) kommt vor demselben Befund auf einem Testsystem.
+  function assetValue(names, rules) {
+    var av = rules.asset_value;
+    if (!av || !names.length) return "medium";
+    var hi = new RegExp(av.high, "i"), lo = new RegExp(av.low, "i");
+    if (names.some(function (n) { return hi.test(n); })) return "high";
+    if (names.every(function (n) { return lo.test(n); })) return "low";
+    return "medium";
+  }
+  function prioritize(findings, result, rules) {
+    var ctx = ipContext(result), rank = { high: 0, medium: 1, low: 2 };
+    var order = rules.severity_order;
+    findings.forEach(function (f) {
+      var best = "low";
+      f.assets.forEach(function (a) {
+        var names = ctx.ipHosts[a.asset] || ((ctx.ips[a.asset] || {}).hostnames || []);
+        if (!names.length) names = [a.asset];
+        a.value = assetValue(names, rules);
+        if (rank[a.value] < rank[best]) best = a.value;
+      });
+      f.asset_value = best;
+      var sev = order.indexOf(f.severity);
+      f.priority = f.severity === "info" || sev < 0 ? null : Math.min(6, 1 + sev + rank[best]);
+    });
+  }
+
+  // ------------------------------------------------------------- Massnahmen-Planer
+  // Wirkung je Massnahme: um wie viele Punkte steigt der Score, wenn genau dieses Finding behoben ist.
+  function planGains(findings, result, rules) {
+    var base = result.score;
+    findings.forEach(function (f) {
+      f.gain = 0;
+      if (f.triage || f.severity === "info") return;
+      var rest = findings.filter(function (x) { return x !== f; });
+      var s = computeScore(rest, result, rules);
+      f.gain = Math.max(0, s.overall - base.overall);
+      if (s.grade && base.grade && s.grade !== base.grade && f.gain > 0) f.gain_grade = s.grade;
+    });
+  }
+
+  // ------------------------------------------------------------- Ransomware-Anfälligkeit
+  // Eigene, offene Heuristik aus von aussen sichtbaren Einfallstoren. Ganzzahlig gerechnet, damit Web und CLI gleich rechnen.
+  function ransomware(findings, result, rules) {
+    var cfg = rules.ransomware, cats = result.score.categories;
+    if (!cfg || !(cats.netzwerk.checked || cats.dns_mail.checked)) return null;
+    var open = findings.filter(function (f) { return !f.triage; });
+    var lookMx = (((result.lookalikes || {}).found) || []).some(function (l) { return l.mx && !l.same_ns; });
+    var remaining = 1000, signals = [];
+    cfg.signals.forEach(function (sg) {
+      var hit = open.some(function (f) {
+        return (sg.ids && new RegExp(sg.ids).test(f.id)) || (sg.group && f.group === sg.group && (f.severity === "critical" || f.severity === "high"));
+      }) || (sg.lookalike_mx === true && lookMx);
+      if (!hit) return;
+      remaining = Math.floor(remaining * (100 - sg.weight) / 100);
+      signals.push({ label: sg.label, weight: sg.weight });
+    });
+    var index = Math.floor((1000 - remaining) / 10), level = "";
+    for (var i = 0; i < cfg.levels.length; i++) { if (index >= cfg.levels[i][0]) { level = cfg.levels[i][1]; break; } }
+    return { index: index, level: level, signals: signals, partial: !(cats.netzwerk.checked && cats.dns_mail.checked) };
   }
 
   // Vergleich zweier Stände (nur Web-Version): Schlüssel "id|asset"

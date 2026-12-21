@@ -300,3 +300,25 @@ def test_cdn_pattern_does_not_match_linode(rules):
     assert pat.search("AKAMAI-AS, US") and pat.search("CLOUDFLARENET, US")
     assert not pat.search("AKAMAI-LINODE-AP Akamai Connected Cloud, SG") and not pat.search("NOT-CLOUDFLARE-HOSTING")
     assert "amazonaws.com" not in rules["cname_providers"] and "cloudapp.azure.com" not in rules["cname_providers"]
+
+
+def test_priority_gain_and_ransomware(rules):
+    """Priorität aus Schweregrad und Asset-Wert, Wirkung je Massnahme und Ransomware-Anfälligkeit."""
+    from exposure_check.evaluate import asset_value
+    assert asset_value(["vpn.x.ch"], rules) == "high" and asset_value(["test.x.ch"], rules) == "low"
+    assert asset_value(["www.x.ch"], rules) == "medium" and asset_value(["test.x.ch", "mail2.x.ch"], rules) == "high"
+    ips = {"192.0.2.1": {"ports": [3389], "vulns": [], "tags": [], "source": "internetdb"},
+           "192.0.2.2": {"ports": [3389, 21], "vulns": [], "tags": [], "source": "internetdb"}}
+    hosts = [{"name": "vpn.x.ch", "ips": ["192.0.2.1"]}, {"name": "test.x.ch", "ips": ["192.0.2.2"]}]
+    r = evaluate(_base(ips, hosts=hosts), rules)
+    rdp, ftp = by_id(r, "port_3389"), by_id(r, "port_21")
+    assert rdp["priority"] == 1 and rdp["asset_value"] == "high" and {a["value"] for a in rdp["assets"]} == {"high", "low"}
+    assert ftp["priority"] == 4 and ftp["asset_value"] == "low"          # hoch auf einem Testsystem
+    assert rdp["gain"] > ftp["gain"] >= 0 and all("gain" in f for f in r["findings"])
+    rw = r["score"]["ransomware"]
+    assert rw["level"] == "hoch" and rw["index"] == 61 and rw["partial"] is True         # 1 - 0.55 * 0.70 = 0.615
+    assert [s["label"][:11] for s in rw["signals"]] == ["Fernzugriff", "Dateifreiga"]
+    clean = evaluate(_base({"192.0.2.1": {"ports": [443], "vulns": [], "tags": [], "source": "internetdb"}}), rules)
+    assert clean["score"]["ransomware"]["index"] == 0 and clean["score"]["ransomware"]["level"] == "keine Anzeichen"
+    done = evaluate(_base(ips, hosts=hosts, triage={"port_3389": {"status": "accepted"}}), rules)
+    assert by_id(done, "port_3389")["gain"] == 0 and done["score"]["ransomware"]["index"] == 30

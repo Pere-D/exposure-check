@@ -5,7 +5,7 @@
 (function (root) {
   "use strict";
 
-  var VERSION = "1.3.0";
+  var VERSION = "1.4.0";
   var TYPES = { A: 1, NS: 2, CNAME: 5, MX: 15, TXT: 16, AAAA: 28, DS: 43, CAA: 257 };
   var HOST_RE = /^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/;
   var IPV4_RE = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
@@ -145,8 +145,29 @@
     });
     return Object.keys(out);
   }
+  // Verwandte Domains: andere registrierbare Domains, die im selben Zertifikat stehen wie die geprüfte.
+  // Zertifikate von CDNs und Hostern tragen fremde Kunden, deshalb zählt nur, was mehrfach vorkommt oder nicht beim Anbieter liegt.
+  function relatedDomains(certs, domain, rules) {
+    var own = root.ECExtras.registrable(domain).name, hits = {}, skip = Object.keys(rules.cname_providers || {}).concat(rules.related_skip || []);
+    certs.forEach(function (names) {
+      var seen = {};
+      (names || []).forEach(function (entry) {
+        String(entry || "").split("\n").forEach(function (n) {
+          n = n.trim().toLowerCase().replace(/^\*\./, "").replace(/\.$/, "");
+          if (!n || !HOST_RE.test(n) || n === domain || n.slice(-domain.length - 1) === "." + domain) return;
+          var reg = root.ECExtras.registrable(n).name;
+          if (reg === own || suffixOf(skip, n) || names.length > 40) return;       // Sammelzertifikate grosser Anbieter auslassen
+          seen[reg] = true;
+        });
+      });
+      Object.keys(seen).forEach(function (r) { hits[r] = (hits[r] || 0) + 1; });
+    });
+    return Object.keys(hits).map(function (d) { return { domain: d, certs: hits[d] }; })
+      .sort(function (a, b) { return (b.certs - a.certs) || (a.domain < b.domain ? -1 : 1); }).slice(0, 25);
+  }
   // crt.sh ist oft langsam oder überlastet: crt.sh und Cert Spotter parallel abfragen und vereinigen.
-  async function ctNames(domain, sources) {
+  async function ctNames(domain, sources, rules) {
+    var certs = [];
     function fail(name) { return function (e) { sources[name] = "Fehler: " + (e.message || "nicht erreichbar"); return []; }; }
     var crt = fetchJson("https://crt.sh/?q=" + encodeURIComponent("%." + domain) + "&output=json", { timeout: 30000 })
       .then(function (d) {
@@ -157,13 +178,16 @@
       }, fail("crt.sh"));
     var spot = fetchJson("https://api.certspotter.com/v1/issuances?domain=" + encodeURIComponent(domain) + "&include_subdomains=true&expand=dns_names", { timeout: 30000 })
       .then(function (d) {
+        (Array.isArray(d) ? d : []).forEach(function (r) { certs.push(r.dns_names || []); });
         var n = cleanNames((Array.isArray(d) ? d : []).reduce(function (acc, r) { return acc.concat(r.dns_names || []); }, []), domain);
         sources["certspotter"] = "ok (" + n.length + " Namen)";
         return n;
       }, fail("certspotter"));
     var all = {};
     (await crt).concat(await spot).forEach(function (n) { all[n] = true; });
-    return Object.keys(all);
+    var out = Object.keys(all);
+    out.related = relatedDomains(certs, domain, rules || {});
+    return out;
   }
   function suffixOf(list, host) {
     for (var i = 0; i < list.length; i++) if (host === list[i] || host.slice(-list[i].length - 1) === "." + list[i]) return list[i];
@@ -405,7 +429,8 @@
 
     if (opts.ct !== false) {
       log("CT-Logs abfragen (crt.sh, Cert Spotter) ...");
-      var names = await ctNames(domain, sources);
+      var names = await ctNames(domain, sources, rules);
+      result.related = names.related;
       names.forEach(function (n) { addCand(n, "ct"); });
       log("  " + names.length + " Namen aus Zertifikaten");
     }

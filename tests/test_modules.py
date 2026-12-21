@@ -320,3 +320,10 @@ def test_shodan_404_falls_back_to_internetdb():
     finally:
         intel._get = old
     assert ips["192.0.2.9"]["source"] == "internetdb" and ips["192.0.2.9"]["ports"] == [3306]
+
+
+def test_related_domains(rules):
+    from exposure_check.discovery import related_domains
+    certs = [["example.ch", "www.example.ch", "example-gruppe.ch"], ["*.example.ch", "shop.example-gruppe.ch", "x.cloudflaressl.com"],
+             ["example.ch"] + [f"kunde{i}.ch" for i in range(45)], ["mail.example.ch", "partner.ch"]]
+    assert related_domains(certs, "example.ch", rules) == [{"domain": "example-gruppe.ch", "certs": 2}, {"domain": "partner.ch", "certs": 1}]

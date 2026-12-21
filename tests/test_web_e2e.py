@@ -131,6 +131,11 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         assert "gone-app.azurewebsites.net" in page.inner_text("#assets")
         assert "IEC 62443" in page.inner_text("#plan") and "PR.AC-3" in page.inner_text("#plan")
         assert "private IP-Adressen" in page.inner_text("#method")
+        # Nachgebaut von den grossen Anbietern: Planer mit Wirkung, Priorität nach Asset-Wert, Ransomware-Anfälligkeit, verwandte Domains
+        plan = page.inner_text("#plan")
+        assert "Wirkung" in plan and "Asset-Wert hoch" in plan and "P1" in plan and "+" in plan
+        assert "Ransomware-Anfälligkeit" in text and "Fernzugriff offen" in text
+        assert "other.com" in page.inner_text("#related") and "notexample.ch" not in page.inner_text("#related")
         cmd = page.inner_text("#cmd-text")
         assert "python3 -I collect.py --domain example.ch --hosts example.ch,www.example.ch" in cmd
         assert "shasum -a 256 -c" in cmd and "exposure-check-run" in cmd
@@ -185,6 +190,9 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         assert csv_text.startswith('"Domain";"Schweregrad"') and '"Fehlalarm"' in csv_text and "IEC 62443-3-3: SR 1.13" in csv_text and "IEC 62443: " not in csv_text
         md = download(page, "#export-md", tmp_path / "l.md").read_text(encoding="utf-8")
         assert md.startswith("# Externe Sicherheitsprüfung: example.ch") and "## Rückfragen" in md and "RDP" not in md
+        qn = download(page, "#export-q", tmp_path / "q.md").read_text(encoding="utf-8")
+        assert qn.startswith("# Sicherheitsfragebogen: example.ch") and "**A1. " in qn and "## Teil B: Grundfragen" in qn and "**B10. " in qn
+        assert "Priorität" in csv_text.splitlines()[0] and "Wirkung" in csv_text.splitlines()[0]
         html_path = download(page, "#export-html", tmp_path / "report.html")
         assert "default-src 'none'" in html_path.read_text(encoding="utf-8") and SECRET not in html_path.read_text(encoding="utf-8")
         rep = ctx.new_page()

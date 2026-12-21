@@ -62,6 +62,7 @@ def run_scan(domain: str, rules: dict, *, mode: str = "standard", use_ct: bool =
         meta["notes"].append(f"{dinfo['truncated']} weitere Hostnamen wurden wegen des Limits nicht geprüft.")
     result["hosts"] = hosts
     result["dangling"] = dinfo["dangling"]
+    result["related"] = dinfo.get("related") or []
 
     log("DNS- und E-Mail-Sicherheit prüfen ...")
     mail = collect_mail(domain, dns, rules)

@@ -53,7 +53,8 @@ def findings_csv(result: dict, rules: dict) -> str:
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";", quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     w.writerow(["Domain", "Schweregrad", "Kategorie", "Finding", "Asset", "Nachweis", "Empfehlung", "Aufwand", "Frist",
-                "Status", "Begründung", "Verifiziert", "Bezug"])
+                "Status", "Begründung", "Verifiziert", "Bezug", "Priorität", "Asset-Wert", "Wirkung"])
+    av = (rules.get("asset_value") or {}).get("labels") or {}
     effort = (rules.get("effort") or {}).get("labels") or {}
     for f in result["findings"]:
         days = f.get("sla_days")
@@ -62,7 +63,8 @@ def findings_csv(result: dict, rules: dict) -> str:
                 result["meta"]["domain"], rules["severity_labels"][f["severity"]], rules["categories"][f["category"]]["label"],
                 f["title"], a["asset"], a["evidence"], f["recommendation"], effort.get(f.get("effort"), f.get("effort", "")),
                 f"{days} Tage" if days else "", TRIAGE.get(f.get("triage"), "Offen"), f.get("note", ""),
-                "nein" if f.get("confirmed") is False else "ja", _refs(f, rules))])
+                "nein" if f.get("confirmed") is False else "ja", _refs(f, rules),
+                f"P{f['priority']}" if f.get("priority") else "", av.get(a.get("value"), ""), f.get("gain", 0))])
     return "\ufeff" + buf.getvalue()
 
 

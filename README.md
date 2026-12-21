@@ -99,6 +99,19 @@ nmap scannt ausschliesslich Ziele aus der Scope-Datei (max. 1024 Adressen, `-sV 
 
 Alle Regeln, Texte, Gewichte und Zuordnungen stehen in [docs/rules.json](docs/rules.json) und gelten für Web und Kommandozeile gleichermassen.
 
+## Wie bei den TPRM-Anbietern
+
+Diese Funktionen sind den kommerziellen Rating-Plattformen nachgebildet:
+
+- **Massnahmen-Planer:** Jede Massnahme zeigt, um wie viele Punkte der Score steigt, wenn sie umgesetzt ist.
+- **Priorität nach Asset-Wert:** P1 bis P6 aus Schweregrad und Wert des betroffenen Systems (aus dem Hostnamen abgeleitet), mit Matrix.
+- **Ransomware-Anfälligkeit:** Zahl von 0 bis 1 aus sichtbaren Einfallstoren. Offene Heuristik mit festen Gewichten in `rules.json`, keine Prognose.
+- **Verwandte Domains:** weitere Domains aus denselben Zertifikaten.
+- **Fragebogen für den Lieferanten:** Rückfragen zu den Beobachtungen und zehn Grundfragen als Markdown.
+- **Laufende Überwachung:** Vorlage für GitHub Actions unter [examples/monitor-workflow.yml](examples/monitor-workflow.yml). Sie prüft eine Lieferantenliste wöchentlich und schlägt an, wenn eine Domain unter den Schwellwert fällt.
+
+Nicht nachbildbar ohne bezahlte Daten: geleakte Zugangsdaten, Dark-Web-Quellen, Botnetz-Telemetrie, bekannte Vorfälle, Branchenvergleich und Schaden in Franken.
+
 ## Quellen und Datenschutz
 
 | Quelle | Wofür |

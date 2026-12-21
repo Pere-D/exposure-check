@@ -1,0 +1,34 @@
+# Beispiel: laufende Überwachung einer Lieferantenliste mit GitHub Actions.
+# So nutzen: Datei nach .github/workflows/monitor.yml kopieren und eine Datei lieferanten.txt
+# (eine Domain pro Zeile) ins Repository legen. Am besten in einem PRIVATEN Repository,
+# denn die Reports nennen Schwächen Dritter.
+#
+# Der Lauf nutzt nur öffentliche Quellen (--osint): keine Verbindung zu den Systemen der Lieferanten.
+# Fällt eine Domain unter den Schwellwert, schlägt der Lauf fehl und GitHub benachrichtigt dich per E-Mail.
+name: Lieferanten überwachen
+on:
+  schedule:
+    - cron: "17 5 * * 1"        # jeden Montag, 05:17 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/checkout@v4          # das Werkzeug selbst (braucht die Regeln aus dem Ordner docs)
+        with:
+          repository: Pere-D/exposure-check
+          path: exposure-check
+      - run: pip install -e ./exposure-check
+      - run: exposure-check scan --list lieferanten.txt --osint --csv --out reports --fail-under 70
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exposure-reports
+          path: reports/
+          retention-days: 30

@@ -33,7 +33,31 @@ def _clean_names(raw: List[str], domain: str) -> Set[str]:
     return out
 
 
-def ct_subdomains(domain: str, session: requests.Session, timeout: int = 30) -> Tuple[Set[str], Dict[str, str]]:
+def related_domains(certs: List[List[str]], domain: str, rules: dict) -> List[dict]:
+    """Andere registrierbare Domains, die im selben Zertifikat stehen wie die geprüfte (ohne Sammelzertifikate von Anbietern)."""
+    from .extras import registrable, suffix_match
+    own = registrable(domain)["name"]
+    skip = list((rules.get("cname_providers") or {}).keys()) + list(rules.get("related_skip") or [])
+    hits: Dict[str, int] = {}
+    for names in certs:
+        seen = set()
+        for entry in names or []:
+            for name in str(entry or "").split("\n"):
+                n = name.strip().lower()
+                n = n[2:] if n.startswith("*.") else n
+                n = n.rstrip(".")
+                if not n or not HOST_RE.match(n) or n == domain or n.endswith("." + domain):
+                    continue
+                reg = registrable(n)["name"]
+                if reg == own or any(suffix_match(n, s) for s in skip) or len(names) > 40:
+                    continue
+                seen.add(reg)
+        for reg in seen:
+            hits[reg] = hits.get(reg, 0) + 1
+    return [{"domain": d, "certs": c} for d, c in sorted(hits.items(), key=lambda kv: (-kv[1], kv[0]))][:25]
+
+
+def ct_subdomains(domain: str, session: requests.Session, timeout: int = 30, certs: Optional[list] = None) -> Tuple[Set[str], Dict[str, str]]:
     """Fragt crt.sh und Cert Spotter ab und vereinigt die Namen (crt.sh ist oft überlastet)."""
     status: Dict[str, str] = {}
     names: Set[str] = set()
@@ -50,7 +74,10 @@ def ct_subdomains(domain: str, session: requests.Session, timeout: int = 30) -> 
         r = session.get("https://api.certspotter.com/v1/issuances",
                         params={"domain": domain, "include_subdomains": "true", "expand": "dns_names"}, timeout=timeout)
         r.raise_for_status()
-        found = _clean_names([n for row in r.json() for n in row.get("dns_names", [])], domain)
+        rows = r.json()
+        if certs is not None:
+            certs.extend(row.get("dns_names", []) for row in rows)
+        found = _clean_names([n for row in rows for n in row.get("dns_names", [])], domain)
         status["certspotter"] = f"ok ({len(found)} Namen)"
         names |= found
     except Exception as exc:  # noqa: BLE001
@@ -76,7 +103,7 @@ def discover_hosts(domain: str, dns: DNS, rules: dict, session: requests.Session
                    use_ct: bool = True, use_common: bool = True, extra: Optional[List[str]] = None,
                    max_hosts: int = 150, workers: int = 16,
                    log: Callable[[str], None] = print) -> Tuple[List[dict], dict]:
-    info: dict = {"sources": {}, "wildcard": False, "ct_total": 0, "truncated": 0, "dangling": []}
+    info: dict = {"sources": {}, "wildcard": False, "ct_total": 0, "truncated": 0, "dangling": [], "related": []}
     candidates: Dict[str, Set[str]] = {domain: {"eingabe"}, "www." + domain: {"standard"}}
 
     for h in extra or []:
@@ -96,7 +123,9 @@ def discover_hosts(domain: str, dns: DNS, rules: dict, session: requests.Session
 
     if use_ct:
         log("CT-Logs abfragen (crt.sh, Cert Spotter) ...")
-        names, status = ct_subdomains(domain, session)
+        certs: list = []
+        names, status = ct_subdomains(domain, session, certs=certs)
+        info["related"] = related_domains(certs, domain, rules)
         info["sources"].update(status)
         info["ct_total"] = len(names)
         for n in names:

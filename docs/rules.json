@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "severity_penalty": {
     "critical": 40,
     "high": 20,
@@ -2123,6 +2123,176 @@
         "^subdomain_takeover",
         14
       ]
+    ]
+  },
+  "asset_value": {
+    "labels": {
+      "high": "hoch",
+      "medium": "mittel",
+      "low": "tief"
+    },
+    "high": "(^|[.-])(vpn|ras|remote|rdp|citrix|gateway|gw|portal|login|sso|auth|idp|mail|owa|webmail|exchange|autodiscover|admin|scada|ot|ics|hmi|plc|api|db|sql|erp|sap|crm|intranet|intern|extranet|fw|firewall|backup|files|cloud|shop|pay)[0-9]*([.-]|$)",
+    "low": "(^|[.-])(test|dev|staging|stage|demo|old|alt|sandbox|lab|tmp|temp|beta|uat|qa|preview)[0-9]*([.-]|$)"
+  },
+  "ransomware": {
+    "levels": [
+      [
+        60,
+        "hoch"
+      ],
+      [
+        30,
+        "erhöht"
+      ],
+      [
+        1,
+        "tief"
+      ],
+      [
+        0,
+        "keine Anzeichen"
+      ]
+    ],
+    "signals": [
+      {
+        "label": "Hinweis auf kompromittiertes System",
+        "weight": 50,
+        "ids": "^host_compromised$"
+      },
+      {
+        "label": "Fernzugriff offen im Internet (RDP, VNC, Telnet, WinRM)",
+        "weight": 45,
+        "group": "remote_access"
+      },
+      {
+        "label": "Aktiv ausgenutzte Schwachstelle möglich (KEV)",
+        "weight": 40,
+        "ids": "^vuln_kev$"
+      },
+      {
+        "label": "OT-Gerät oder OT-Protokoll im Internet",
+        "weight": 35,
+        "ids": "^ics_device$",
+        "group": "ics"
+      },
+      {
+        "label": "Dateifreigabe offen im Internet (SMB, NFS, FTP)",
+        "weight": 30,
+        "group": "file_sharing"
+      },
+      {
+        "label": "Datenbank offen im Internet",
+        "weight": 20,
+        "group": "database"
+      },
+      {
+        "label": "IP-Adresse auf Bedrohungsliste",
+        "weight": 20,
+        "ids": "^ip_blocklisted$"
+      },
+      {
+        "label": "Veraltetes VPN-Protokoll (PPTP)",
+        "weight": 15,
+        "group": "vpn_legacy"
+      },
+      {
+        "label": "Kritische Schwachstellen möglich",
+        "weight": 15,
+        "ids": "^vuln_critical$"
+      },
+      {
+        "label": "Software ohne Herstellersupport",
+        "weight": 15,
+        "ids": "^eol_product$"
+      },
+      {
+        "label": "Alarmzeichen auf Adresse mit unklarer Zuordnung",
+        "weight": 15,
+        "ids": "^third_party_exposed$"
+      },
+      {
+        "label": "E-Mail-Absender fälschbar (SPF oder DMARC fehlt oder wirkungslos)",
+        "weight": 12,
+        "ids": "^(dmarc_missing|dmarc_p_none|spf_missing|spf_pass_all)$"
+      },
+      {
+        "label": "Übernehmbare Subdomain",
+        "weight": 10,
+        "ids": "^subdomain_takeover$"
+      },
+      {
+        "label": "Verwechslungsdomain mit Mailserver registriert",
+        "weight": 8,
+        "lookalike_mx": true
+      }
+    ]
+  },
+  "related_skip": [
+    "cloudflaressl.com",
+    "cloudflare.com",
+    "cloudflare.net",
+    "fastly.net",
+    "akamai.net",
+    "incapsula.com",
+    "sucuri.net",
+    "herokuapp.com",
+    "azure.com",
+    "windows.net",
+    "amazonaws.com",
+    "wixsite.com",
+    "squarespace.com",
+    "shopify.com",
+    "jimdo.com",
+    "hostpoint.ch",
+    "cyon.ch",
+    "metanet.ch"
+  ],
+  "questionnaire": {
+    "by_finding": [
+      [
+        "^port_(502|102|20000|2404|44818|47808|1911|4840)$|^ics_device$",
+        "Weshalb ist das OT-System {assets} aus dem Internet erreichbar? Gibt es eine DMZ und einen gesicherten Fernzugriff mit MFA?"
+      ],
+      [
+        "^port_|^third_party_exposed$",
+        "Wozu dient der Dienst auf {assets}? Wer darf darauf zugreifen, und wie ist der Zugriff geschützt (MFA, Einschränkung auf Quell-Adressen, VPN)?"
+      ],
+      [
+        "^vuln_|^eol_product$",
+        "Welche Software-Version läuft tatsächlich auf {assets}? In welcher Frist spielen Sie kritische Sicherheitsupdates ein, und wie weisen Sie das nach?"
+      ],
+      [
+        "^host_compromised$|^ip_blocklisted$",
+        "Ist Ihnen ein Sicherheitsvorfall auf {assets} bekannt? Was wurde untersucht, und mit welchem Ergebnis?"
+      ],
+      [
+        "^(spf|dmarc|dkim|mta_sts|tlsrpt)",
+        "Welche Systeme und Dienstleister versenden E-Mails in Ihrem Namen? Bis wann setzen Sie DMARC auf «reject» durch?"
+      ],
+      [
+        "^(subdomain_takeover|dangling_cname|wildcard_dns|ns_single|dnssec|caa)",
+        "Wer verwaltet Ihre DNS-Zone? Wie stellen Sie sicher, dass Einträge beim Abbau von Diensten entfernt werden?"
+      ],
+      [
+        "^tls_",
+        "Wie überwachen Sie Ablauf und Konfiguration Ihrer Zertifikate, und bis wann schalten Sie veraltete TLS-Versionen ab?"
+      ],
+      [
+        "^(hsts|http_|csp|xfo|xcto|referrer|cookie|powered_by|server_version|securitytxt)",
+        "Gibt es eine verbindliche Vorgabe für die Härtung Ihrer Webanwendungen (Security-Header, Cookies)? Wie oft lassen Sie diese testen?"
+      ]
+    ],
+    "baseline": [
+      "Verfügen Sie über ein zertifiziertes Informationssicherheits-Managementsystem (z. B. ISO/IEC 27001) oder einen vergleichbaren Nachweis? Bitte Geltungsbereich und Gültigkeit angeben.",
+      "Ist Multi-Faktor-Authentisierung für alle Fernzugriffe, Administrator-Konten und Cloud-Dienste durchgesetzt?",
+      "Wie schnell beheben Sie kritische Schwachstellen in Systemen, die aus dem Internet erreichbar sind?",
+      "Wie sichern Sie Ihre Daten? Gibt es Backups, die vom Netz getrennt oder unveränderbar sind, und wann wurde die Wiederherstellung zuletzt getestet?",
+      "Wie erkennen Sie Angriffe (Protokollierung, Überwachung, EDR), und wer reagiert ausserhalb der Bürozeiten?",
+      "Innerhalb welcher Frist informieren Sie uns über einen Sicherheitsvorfall, der unsere Daten oder Dienste betrifft?",
+      "Welche Unterauftragnehmer haben Zugriff auf unsere Daten oder Systeme, und wie prüfen Sie diese?",
+      "Wann fand der letzte unabhängige Penetrationstest statt, und sind die kritischen Feststellungen behoben?",
+      "Wo werden unsere Daten gespeichert und verarbeitet (Land, Rechenzentrum, Cloud-Anbieter)?",
+      "Bei Zugriff auf unsere OT-Umgebung: Wie ist der Fernzugriff technisch gelöst, und wie stellen Sie sicher, dass nur freigegebene Personen und Geräte zugreifen?"
     ]
   }
 }

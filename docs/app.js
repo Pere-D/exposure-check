@@ -303,6 +303,8 @@
       Object.keys(d.active.hosts).forEach(function (ip) { if (I.test(ip) && Array.isArray(d.active.hosts[ip])) act[ip] = d.active.hosts[ip]; });
       d.active.hosts = act;
     } else d.active = null;
+    d.related = (Array.isArray(d.related) ? d.related : []).filter(function (x) { return x && H.test(String(x.domain)); }).slice(0, 25)
+      .map(function (x) { return { domain: x.domain, certs: Number(x.certs) || 0 }; });
     d.triage = {};                       // Markierungen aus fremden Dateien werden nicht übernommen
     d.meta.checks = d.meta.checks && typeof d.meta.checks === "object" ? d.meta.checks : {};
     d.meta.sources = d.meta.sources && typeof d.meta.sources === "object" ? d.meta.sources : {};
@@ -378,6 +380,7 @@
   $("#export-json").addEventListener("click", function () { download(stem() + ".json", JSON.stringify(state.result, null, 1), "application/json"); });
   $("#export-csv").addEventListener("click", function () { download(stem() + ".csv", ECRender.toCsv(state.result, state.rules), "text/csv"); });
   $("#export-md").addEventListener("click", function () { download(stem() + "-lieferant.md", ECRender.toMarkdown(state.result, state.rules), "text/markdown"); });
+  $("#export-q").addEventListener("click", function () { download(stem() + "-fragebogen.md", ECRender.toQuestionnaire(state.result, state.rules), "text/markdown"); });
   $("#export-html").addEventListener("click", function () {
     Promise.all([fetch("style.css").then(function (r) { return r.text(); }), fetch("render.js").then(function (r) { return r.text(); })]).then(function (parts) {
       var html = "<!doctype html>\n<html lang=\"de\"><head><meta charset=\"utf-8\">\n" +
@@ -415,6 +418,14 @@
   form.addEventListener("submit", function (e) { e.preventDefault(); run(input.value); });
   loadRules().catch(function () { say("Die Regeln (rules.json) konnten nicht geladen werden."); });
   loadSums().then(function () { if (state.result) renderStep2(); });
+  var more = document.querySelector("details.more");
+  document.addEventListener("click", function (e) {
+    if (!more.open) return;
+    var inMenu = e.target.closest && e.target.closest(".more-menu"), onSummary = e.target.closest && e.target.closest("details.more > summary");
+    if (onSummary || (inMenu && e.target.id === "clear-history" && e.target.getAttribute("data-armed") === "1")) return;   // zweiter Klick bestätigt das Löschen
+    if (inMenu && e.target.closest("label.filebtn")) { setTimeout(function () { more.open = false; }, 0); return; }
+    more.open = false;
+  });
   var q = new URLSearchParams(location.hash.replace(/^#/, "")).get("d") || new URLSearchParams(location.search).get("d");
   if (q) {                                 // nur vorbefüllen, kein automatischer Start
     input.value = q.split(",").filter(function (d) { return ECCollect.HOST_RE.test(d); }).slice(0, MAX_DOMAINS).join(", ");

@@ -563,4 +563,80 @@ def evaluate(result: dict, rules: dict) -> dict:
             f["note"] = t.get("note") or ""
     result["findings"] = findings
     result["score"] = compute_score(findings, result, rules)
+    prioritize(findings, result, rules)
+    plan_gains(findings, result, rules)
+    result["score"]["ransomware"] = ransomware(findings, result, rules)
     return result
+
+
+# ------------------------------------------------------------- Asset-Wert und Priorität
+
+def asset_value(names: List[str], rules: dict) -> str:
+    """Ein Befund auf einem wichtigen System (VPN, Mail, Portal, OT) kommt vor demselben Befund auf einem Testsystem."""
+    av = rules.get("asset_value")
+    if not av or not names:
+        return "medium"
+    hi, lo = re.compile(av["high"], re.I), re.compile(av["low"], re.I)
+    if any(hi.search(n) for n in names):
+        return "high"
+    if all(lo.search(n) for n in names):
+        return "low"
+    return "medium"
+
+
+def prioritize(findings: List[dict], result: dict, rules: dict) -> None:
+    ctx = ip_context(result)
+    rank = {"high": 0, "medium": 1, "low": 2}
+    order = rules["severity_order"]
+    for f in findings:
+        best = "low"
+        for a in f["assets"]:
+            names = ctx["ip_hosts"].get(a["asset"]) or (ctx["ips"].get(a["asset"]) or {}).get("hostnames") or []
+            if not names:
+                names = [a["asset"]]
+            a["value"] = asset_value(list(names), rules)
+            if rank[a["value"]] < rank[best]:
+                best = a["value"]
+        f["asset_value"] = best
+        sev = order.index(f["severity"]) if f["severity"] in order else -1
+        f["priority"] = None if f["severity"] == "info" or sev < 0 else min(6, 1 + sev + rank[best])
+
+
+# ------------------------------------------------------------- Massnahmen-Planer
+
+def plan_gains(findings: List[dict], result: dict, rules: dict) -> None:
+    """Wirkung je Massnahme: um wie viele Punkte steigt der Score, wenn genau dieses Finding behoben ist."""
+    base = result["score"]
+    for f in findings:
+        f["gain"] = 0
+        if f.get("triage") or f["severity"] == "info":
+            continue
+        s = compute_score([x for x in findings if x is not f], result, rules)
+        f["gain"] = max(0, s["overall"] - base["overall"])
+        if s["grade"] and base["grade"] and s["grade"] != base["grade"] and f["gain"] > 0:
+            f["gain_grade"] = s["grade"]
+
+
+# ------------------------------------------------------------- Ransomware-Anfälligkeit
+
+def ransomware(findings: List[dict], result: dict, rules: dict) -> Optional[dict]:
+    """Eigene, offene Heuristik aus von aussen sichtbaren Einfallstoren. Ganzzahlig, damit Web und CLI gleich rechnen."""
+    cfg = rules.get("ransomware")
+    cats = result["score"]["categories"]
+    if not cfg or not (cats["netzwerk"]["checked"] or cats["dns_mail"]["checked"]):
+        return None
+    open_f = [f for f in findings if not f.get("triage")]
+    look_mx = any(l.get("mx") and not l.get("same_ns") for l in ((result.get("lookalikes") or {}).get("found") or []))
+    remaining, signals = 1000, []
+    for sg in cfg["signals"]:
+        hit = any((sg.get("ids") and re.search(sg["ids"], f["id"]))
+                  or (sg.get("group") and f.get("group") == sg["group"] and f["severity"] in ("critical", "high"))
+                  for f in open_f) or (sg.get("lookalike_mx") is True and look_mx)
+        if not hit:
+            continue
+        remaining = remaining * (100 - sg["weight"]) // 100
+        signals.append({"label": sg["label"], "weight": sg["weight"]})
+    index = (1000 - remaining) // 10
+    level = next((lab for lim, lab in cfg["levels"] if index >= lim), "")
+    return {"index": index, "level": level, "signals": signals,
+            "partial": not (cats["netzwerk"]["checked"] and cats["dns_mail"]["checked"])}
