@@ -123,7 +123,8 @@ def test_lookup_ips_shodan_host_api():
 def test_enrich_cves_same_sources_as_web():
     from mockdata import MockSession
     out, status = enrich_cves(["CVE-2023-0001", "CVE-2021-41773", "CVE-2019-9999"], MockSession(), log=lambda m: None)
-    assert out["CVE-2021-41773"] == {"cvss": 7.5, "epss": 0.97, "kev": True, "ransomware": True, "summary": "Path traversal"}
+    assert out["CVE-2021-41773"] == {"cvss": 7.5, "epss": 0.97, "kev": True, "ransomware": True, "summary": "Path traversal",
+                                     "cwe": "", "disputed": False, "fixed": []}
     assert out["CVE-2023-0001"]["cvss"] == 9.8 and out["CVE-2023-0001"]["kev"] is False
     assert out["CVE-2019-9999"]["cvss"] is None
     assert status["CISA KEV"].startswith("ok") and status["FIRST EPSS"] == "ok" and "1 ohne CVSS" in status["CVE-Liste (CVSS)"]

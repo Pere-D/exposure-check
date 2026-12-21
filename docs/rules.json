@@ -908,6 +908,272 @@
       }
     }
   },
+  "cve_help": {
+    "levels": {
+      "kev": {
+        "sev": "critical",
+        "label": "Dringend",
+        "why": "Wird nachweislich für Angriffe benutzt. Version sofort prüfen und aktualisieren."
+      },
+      "first": {
+        "sev": "high",
+        "label": "Zuerst prüfen",
+        "why": "Sehr schwer, oder Angriffe sind wahrscheinlich."
+      },
+      "check": {
+        "sev": "medium",
+        "label": "Prüfen",
+        "why": "Schwer. Beim Einspielen von Updates zuerst einplanen."
+      },
+      "low": {
+        "sev": "low",
+        "label": "Gering",
+        "why": "Mit dem nächsten normalen Update erledigen."
+      },
+      "fixed": {
+        "sev": "na",
+        "label": "Vermutlich behoben",
+        "why": "Die Linux-Distribution mit dieser Version hat ein Update dafür veröffentlicht, die Versionsnummer bleibt gleich:"
+      },
+      "client": {
+        "sev": "na",
+        "label": "Kaum relevant",
+        "why": "Betrifft das Programm auf der Seite des Benutzers, nicht den Dienst auf dem Server."
+      },
+      "disputed": {
+        "sev": "na",
+        "label": "Umstritten",
+        "why": "Im CVE-Verzeichnis als bestritten markiert, zum Beispiel weil der Hersteller darin keine Schwachstelle sieht."
+      },
+      "unknown": {
+        "sev": "na",
+        "label": "Ohne Bewertung",
+        "why": "Dazu fehlen Angaben zu Schwere und Wahrscheinlichkeit."
+      }
+    },
+    "first_cvss": 9,
+    "first_epss": 0.1,
+    "check_cvss": 7,
+    "client": "^(in )?(ssh|scp|sftp|ssh-agent|ssh-add|ssh-keygen) in openssh|ssh-agent in openssh|^the client side in|only on the client side|file downloaded by scp",
+    "effects": [
+      [
+        "remote code execution|execute arbitrary (code|commands)|run arbitrary code",
+        "Fremder Code ausführbar"
+      ],
+      [
+        "command injection",
+        "Fremde Befehle ausführbar"
+      ],
+      [
+        "sql injection",
+        "Datenbankabfragen manipulierbar (SQL-Injection)"
+      ],
+      [
+        "cross-site scripting|\\bxss\\b",
+        "Schadcode in Webseiten einschleusbar (XSS)"
+      ],
+      [
+        "(path|directory) traversal",
+        "Zugriff auf Dateien ausserhalb des erlaubten Ordners"
+      ],
+      [
+        "request smuggling",
+        "Webanfragen lassen sich einschmuggeln"
+      ],
+      [
+        "authentication bypass|bypass (of )?authentication",
+        "Anmeldung umgehbar"
+      ],
+      [
+        "privilege escalation|gain privileges",
+        "Rechte ausweitbar"
+      ],
+      [
+        "denial of service|resource consumption|\\bcrash",
+        "Überlastung oder Absturz möglich"
+      ],
+      [
+        "information (leak|disclosure|exposure)|obtain sensitive information|(determine|test whether|enumerate).{0,60}(user|account|key)",
+        "Informationen werden preisgegeben"
+      ],
+      [
+        "man-in-the-middle|machine-in-the-middle|bypass integrity checks",
+        "Verbindung unterwegs manipulierbar"
+      ]
+    ],
+    "cwe": {
+      "CWE-20": "Eingaben werden zu wenig geprüft",
+      "CWE-22": "Zugriff auf Dateien ausserhalb des erlaubten Ordners",
+      "CWE-23": "Zugriff auf Dateien ausserhalb des erlaubten Ordners",
+      "CWE-59": "Verknüpfungen auf fremde Dateien werden verfolgt",
+      "CWE-74": "Fremde Befehle oder Daten einschleusbar",
+      "CWE-77": "Fremde Befehle ausführbar",
+      "CWE-78": "Fremde Befehle ausführbar",
+      "CWE-79": "Schadcode in Webseiten einschleusbar (XSS)",
+      "CWE-88": "Fremde Befehlsoptionen einschleusbar",
+      "CWE-89": "Datenbankabfragen manipulierbar (SQL-Injection)",
+      "CWE-94": "Fremder Code ausführbar",
+      "CWE-99": "Fremde Eingaben beeinflussen, was geöffnet wird",
+      "CWE-113": "Antworten des Webservers manipulierbar",
+      "CWE-119": "Fehler bei der Speicherverwaltung",
+      "CWE-120": "Speicherüberlauf",
+      "CWE-121": "Speicherüberlauf",
+      "CWE-122": "Speicherüberlauf",
+      "CWE-125": "Speicher auslesbar oder Absturz",
+      "CWE-190": "Rechenfehler mit Speicherfolgen",
+      "CWE-193": "Rechenfehler an einer Grenze",
+      "CWE-200": "Informationen werden preisgegeben",
+      "CWE-203": "Verhalten verrät Informationen",
+      "CWE-208": "Antwortzeit verrät Informationen",
+      "CWE-264": "Rechte werden falsch geprüft",
+      "CWE-269": "Rechte ausweitbar",
+      "CWE-276": "Zu weite Standardrechte",
+      "CWE-281": "Dateirechte werden falsch übernommen",
+      "CWE-284": "Zugriffsschutz lückenhaft",
+      "CWE-285": "Rechte werden falsch geprüft",
+      "CWE-287": "Anmeldung umgehbar",
+      "CWE-295": "Zertifikate werden falsch geprüft",
+      "CWE-306": "Funktion ohne Anmeldung nutzbar",
+      "CWE-326": "Schwache Verschlüsselung",
+      "CWE-327": "Schwache Verschlüsselung",
+      "CWE-345": "Echtheit von Daten wird falsch geprüft",
+      "CWE-348": "Einstellung wirkt nicht wie vorgesehen",
+      "CWE-354": "Verbindung unterwegs manipulierbar",
+      "CWE-362": "Zeitfehler bei gleichzeitigen Zugriffen",
+      "CWE-364": "Zeitfehler bei gleichzeitigen Zugriffen",
+      "CWE-384": "Sitzungen übernehmbar",
+      "CWE-390": "Fehler werden nicht richtig behandelt",
+      "CWE-394": "Fehler werden nicht richtig behandelt",
+      "CWE-399": "Überlastung möglich",
+      "CWE-400": "Überlastung möglich",
+      "CWE-401": "Speicher läuft voll",
+      "CWE-404": "Überlastung möglich",
+      "CWE-409": "Überlastung durch gepackte Daten",
+      "CWE-415": "Fehler bei der Speicherverwaltung",
+      "CWE-416": "Fehler bei der Speicherverwaltung",
+      "CWE-420": "Zugriffsschutz lückenhaft",
+      "CWE-428": "Falsches Programm kann geladen werden",
+      "CWE-434": "Gefährliche Dateien hochladbar",
+      "CWE-440": "Einstellung wirkt nicht wie dokumentiert",
+      "CWE-444": "Webanfragen lassen sich einschmuggeln",
+      "CWE-476": "Absturz möglich",
+      "CWE-502": "Fremder Code über manipulierte Daten ausführbar",
+      "CWE-514": "Verhalten verrät Informationen",
+      "CWE-573": "Einstellung wirkt nicht wie dokumentiert",
+      "CWE-601": "Weiterleitung auf fremde Seiten",
+      "CWE-611": "Dateien über manipulierte XML-Daten lesbar",
+      "CWE-617": "Absturz möglich",
+      "CWE-669": "Rechte oder Zustände werden falsch weitergegeben",
+      "CWE-670": "Einstellung wirkt nicht wie vorgesehen",
+      "CWE-674": "Absturz durch endlose Verschachtelung",
+      "CWE-732": "Zu weite Dateirechte",
+      "CWE-770": "Überlastung möglich",
+      "CWE-787": "Speicher überschreibbar",
+      "CWE-798": "Fest eingebaute Zugangsdaten",
+      "CWE-829": "Fremde Inhalte werden eingebunden",
+      "CWE-835": "Überlastung durch Endlosschleife",
+      "CWE-843": "Fehler bei der Speicherverwaltung",
+      "CWE-862": "Fehlende Rechteprüfung",
+      "CWE-863": "Rechte werden falsch geprüft",
+      "CWE-918": "Server lässt sich für fremde Anfragen missbrauchen",
+      "CWE-1284": "Eingaben werden zu wenig geprüft"
+    },
+    "other": "Schwachstelle ohne nähere Einordnung",
+    "software": [
+      [
+        "^(openbsd:)?openssh$",
+        "OpenSSH",
+        "openssh"
+      ],
+      [
+        "^apache:http_server$",
+        "Apache",
+        "apache http|httpd|\\bmod_"
+      ],
+      [
+        "^(f5|nginx):nginx$",
+        "nginx",
+        "nginx"
+      ],
+      [
+        "^php:php$",
+        "PHP",
+        "\\bphp\\b"
+      ],
+      [
+        "mariadb$",
+        "MariaDB",
+        "mariadb"
+      ],
+      [
+        "mysql$",
+        "MySQL",
+        "mysql"
+      ],
+      [
+        "^openssl:openssl$",
+        "OpenSSL",
+        "openssl"
+      ],
+      [
+        "^microsoft:(internet_information_services|iis)$",
+        "Microsoft IIS",
+        "\\biis\\b|internet information"
+      ],
+      [
+        "^microsoft:exchange_server$",
+        "Microsoft Exchange",
+        "exchange"
+      ]
+    ],
+    "backports": [
+      [
+        "OpenSSH",
+        "8.0",
+        "Red Hat Enterprise Linux 8 und verwandten Systemen (AlmaLinux, Rocky Linux, CloudLinux)"
+      ],
+      [
+        "OpenSSH",
+        "8.7",
+        "Red Hat Enterprise Linux 9 und verwandten Systemen (AlmaLinux, Rocky Linux, CloudLinux)"
+      ],
+      [
+        "OpenSSH",
+        "9.9",
+        "Red Hat Enterprise Linux 10 und verwandten Systemen (AlmaLinux, Rocky Linux)"
+      ],
+      [
+        "OpenSSH",
+        "8.9",
+        "Ubuntu 22.04"
+      ],
+      [
+        "OpenSSH",
+        "9.6",
+        "Ubuntu 24.04"
+      ],
+      [
+        "Apache",
+        "2.4.52",
+        "Ubuntu 22.04"
+      ],
+      [
+        "Apache",
+        "2.4.58",
+        "Ubuntu 24.04"
+      ],
+      [
+        "nginx",
+        "1.18.0",
+        "Ubuntu 22.04"
+      ],
+      [
+        "nginx",
+        "1.24.0",
+        "Ubuntu 24.04"
+      ]
+    ]
+  },
   "tags": {
     "compromised": "host_compromised",
     "malware": "host_compromised",

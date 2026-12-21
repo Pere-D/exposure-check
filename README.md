@@ -112,6 +112,7 @@ Diese Funktionen sind den kommerziellen Rating-Plattformen nachgebildet:
 
 - **Massnahmen-Planer:** Jede Massnahme zeigt, um wie viele Punkte der Score steigt, wenn sie umgesetzt ist.
 - **Offene Ports je Server:** alle bekannten offenen Ports mit Dienst, Erklärung in einfachen Worten und Einschätzung der Gefahr, auch wenn sie nicht in die Note einfliessen.
+- **Schwachstellen je Server:** alle möglichen CVEs mit deutscher Kurzbeschreibung und Einschätzung (dringend, zuerst prüfen, prüfen, gering). Gekennzeichnet ist, was laut CVE-Eintrag bestritten ist, nur den Client betrifft oder von Red Hat für diese Paketversion behoben wurde. Die Note ändert sich dadurch nicht.
 - **Priorität nach Asset-Wert:** P1 bis P6 aus Schweregrad und Wert des betroffenen Systems (aus dem Hostnamen abgeleitet), mit Matrix.
 - **Ransomware-Anfälligkeit:** Zahl von 0 bis 1 aus sichtbaren Einfallstoren. Offene Heuristik mit festen Gewichten in `rules.json`, keine Prognose.
 - **Scan-Verlauf (Web):** Der Reiter «Verlauf» zeigt je Domain, was seit einem früheren Scan neu, weg oder verändert ist (Note, Findings, Ports, Subdomains, CVEs). Gespeichert wird nur im Browser.
