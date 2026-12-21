@@ -79,7 +79,7 @@
 
   <h2 id="optionen">Optionen</h2>
   <ul>
-    <li><b>Mehrere Domains:</b> mit Komma trennen (höchstens 15). Es entsteht eine Vergleichstabelle, die schlechteste Note steht oben.</li>
+    <li><b>Mehrere Domains:</b> mit Komma trennen (höchstens 15). Danach stehen die Firmen nebeneinander, siehe «Firmen vergleichen».</li>
     <li><b>Weitere Hosts oder IPs:</b> für Systeme ohne DNS-Namen wie Firewalls, VPN- oder OT-Gateways. Hosts müssen zur Domain gehören, Netze sind höchstens /27 gross. Nur bei einer einzelnen Domain.</li>
     <li><b>Subdomains aus CT-Logs und gängige Subdomains:</b> finden Hosts über ausgestellte Zertifikate und über typische Namen wie vpn oder mail.</li>
     <li><b>CVEs anreichern:</b> ergänzt CVSS, EPSS und den KEV-Status.</li>
@@ -93,6 +93,7 @@
     <li><b>Nachricht an den Hoster:</b> Unter «Massnahmen» stehen je Server fertige Fragen für den Hoster oder IT-Betreuer, zusammengestellt aus offenen Ports, möglichen Schwachstellen, Zertifikaten und Mailserver. Der Text lässt sich anpassen und kopieren, verschickt wird nichts. Als akzeptiert oder Fehlalarm markierte Findings kommen nicht vor.</li>
     <li><b>Markieren:</b> Jedes Finding lässt sich als akzeptiertes Risiko oder Fehlalarm markieren. Es zählt dann nicht mehr für die Note.</li>
     <li><b>Verlauf:</b> Die Seite merkt sich die letzten Scans jeder Domain im Browser. Der Reiter «Verlauf» zeigt, was seit dem letzten oder einem gewählten früheren Scan neu, weg oder verändert ist: Note, Findings, offene Ports, Subdomains und CVEs. Was in einem der beiden Scans nicht prüfbar war, wird separat aufgeführt und nicht als Änderung gezählt. Verglichen werden nur Scans mit gleichem Umfang, also mit oder ohne lokalen Befehl. «Verlauf löschen» entfernt alles.</li>
+    <li><b>Firmen vergleichen:</b> Sobald zwei Domains geprüft sind, erscheint auf der Startseite der Bereich «Firmen vergleichen» mit allen Firmen aus dem Verlauf, die schlechteste Note zuerst. Bis zu fünf lassen sich ankreuzen und stehen dann nebeneinander: Note, Teilnoten, Findings, heikle Ports und CVEs. Darunter steht, wer welches Problem hat. Was bei einer Firma nicht geprüft wurde, ist so angeschrieben und zählt nicht als gut. Der Pfeil prüft eine Firma neu, das Kreuz löscht ihren Verlauf und ihre Markierungen.</li>
     <li><b>Massnahmenplan:</b> Findings nach Priorität mit Aufwand, Frist und Bezug zu IKT-Minimalstandard, NIST CSF 2.0, ISO/IEC 27001 und, bei OT und Fernzugriff, IEC 62443-3-3.</li>
     <li><b>Priorität P1 bis P6:</b> ergibt sich aus dem Schweregrad und dem Wert des betroffenen Systems. Ein offener Fernzugriff auf dem VPN-Gateway kommt vor demselben Befund auf einem Testsystem. Den Wert leitet die Seite aus dem Hostnamen ab (zum Beispiel vpn, mail, portal, scada gegenüber test, dev, demo).</li>
     <li><b>Wirkung:</b> Der Plan zeigt je Massnahme, um wie viele Punkte der Score steigt und ob sich die Note verbessert.</li>
@@ -117,7 +118,7 @@
       <tr><td>Priorität nach Schweregrad und Asset-Wert</td><td>Ja, Asset-Wert aus dem Hostnamen</td></tr>
       <tr><td>Ransomware-Index</td><td>Ja, als offene Heuristik ohne Branchen- und Dark-Web-Daten</td></tr>
       <tr><td>Fragebögen für Lieferanten</td><td>Vorlage zum Export, kein Portal für Antworten</td></tr>
-      <tr><td>Vergleich mehrerer Lieferanten</td><td>Ja, bis 15 Domains</td></tr>
+      <tr><td>Vergleich mehrerer Lieferanten</td><td>Ja, bis 60 Firmen in der Liste und fünf nebeneinander</td></tr>
       <tr><td>Zuordnung zu Standards</td><td>Ja</td></tr>
       <tr><td>Risiken akzeptieren (Waiver)</td><td>Ja, als Markierung im Browser</td></tr>
       <tr><td>Laufende Überwachung mit Benachrichtigung</td><td>Verlauf im Browser. Automatisch nur über die Kommandozeile, siehe unten</td></tr>
