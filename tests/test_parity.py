@@ -24,7 +24,7 @@ const engine = require(process.argv[process.argv.length - 1] + '/engine.js');
 const rules = JSON.parse(fs.readFileSync(process.argv[process.argv.length - 1] + '/rules.json', 'utf8'));
 const data = JSON.parse(fs.readFileSync(0, 'utf8'));
 const r = engine.evaluate(data, rules);
-process.stdout.write(JSON.stringify({findings: r.findings, score: r.score}));
+process.stdout.write(JSON.stringify({findings: r.findings, score: r.score, hosting: r.hosting}));
 """
 
 
@@ -42,7 +42,7 @@ def test_parity_sample(sample_raw, rules):
 
 
 @pytest.mark.skipif(NODE is None, reason="node nicht installiert")
-@pytest.mark.parametrize("mutation", ["no_mail", "browser_mode", "good_mail", "spf_variants", "v2_extras", "no_data", "deep_checks"])
+@pytest.mark.parametrize("mutation", ["no_mail", "browser_mode", "good_mail", "spf_variants", "v2_extras", "no_data", "deep_checks", "shared_hosting"])
 def test_parity_variants(sample_raw, rules, mutation):
     raw = copy.deepcopy(sample_raw)
     if mutation == "no_mail":
@@ -96,6 +96,19 @@ def test_parity_variants(sample_raw, rules, mutation):
                           {"kind": "backup", "path": "/backup.zip"}, {"kind": "fremd", "path": "/x"}])
         raw["web"]["www.example.ch"]["cors"] = {"origin": "*", "credentials": False}
         raw["web"]["www.example.ch"]["page"] = {"generator": "Hugo", "mixed": [], "no_sri": [], "libs": [{"name": "jquery", "version": "3.7.1"}]}
+    elif mutation == "shared_hosting":
+        cpanel = [21, 22, 110, 443, 2082, 2083, 2086, 2087, 2095, 2096, 3306, 5432]
+        raw["ips"]["203.0.113.10"]["ports"] = [443, 3306]
+        for i, extra in enumerate([{}, {"shared": True}, {"manual": True}, {"manual": True, "shared": True}, {"cdn": True},
+                                   {"shared": True, "ports": [3306, 3389]}, {"ports": [2083, 5432]}]):
+            raw["ips"]["192.0.2.%d" % (i + 1)] = {"ports": cpanel, "vulns": [], "tags": [], "source": "internetdb", **extra}
+        raw["active"]["hosts"]["192.0.2.9"] = [{"port": p, "product": None, "version": None, "source": "connect"} for p in (2082, 2083, 3306)]
+        only = copy.deepcopy(raw)                       # ohne eigene Server: milder bewertet
+        only["ips"] = {ip: only["ips"][ip] for ip in ("192.0.2.1", "192.0.2.2", "192.0.2.4")}
+        only["active"] = None
+        js, py = run_js(copy.deepcopy(only)), evaluate(only, rules)
+        assert js["findings"] == py["findings"] and js["score"] == py["score"] and js["hosting"] == py["hosting"]
+        assert {f["severity"] for f in py["findings"] if f["id"] in ("port_3306", "port_5432", "port_21")} == {"medium"}
     elif mutation == "no_data":
         for rec in raw["ips"].values():
             rec["source"] = "Fehler"
@@ -105,7 +118,7 @@ def test_parity_variants(sample_raw, rules, mutation):
     js = run_js(copy.deepcopy(raw))
     py = evaluate(copy.deepcopy(raw), rules)
     assert js["findings"] == py["findings"]
-    assert js["score"] == py["score"]
+    assert js["score"] == py["score"] and js["hosting"] == py["hosting"]
 
 
 @pytest.mark.skipif(NODE is None, reason="node nicht installiert")

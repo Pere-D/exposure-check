@@ -13,7 +13,7 @@ from . import USER_AGENT, WEB_DIR, __version__
 from .active import in_scope, load_scope, parse_nmap_xml, run_nmap
 from .discovery import discover_hosts
 from .dnsutil import DNS
-from .evaluate import evaluate
+from .evaluate import evaluate, hosting_ips
 from .extras import asn_lookup, detect_vendors, is_shared, lookalikes as find_lookalikes
 from .intel import apply_blocklist, enrich_cves, is_public_ip, lookup_ips
 from .mailsec import collect_mail
@@ -133,12 +133,14 @@ def run_scan(domain: str, rules: dict, *, mode: str = "standard", use_ct: bool =
                              + ", ".join(foreign[:5]) + ". Mit --extra-ips ergänzen oder --allow-foreign-scope setzen.")
         # IPs von CDN, Shared Hosting oder SaaS-Anbietern gehören Dritten: nie aktiv scannen
         provider_ips = {ip for h in hosts if h.get("provider") for ip in h["ips"]}
+        hosting = hosting_ips(result, rules)
         third = sorted(ip for ip, rec in ipdata.items() if in_scope(ip, nets)
-                       and (rec.get("cdn") or rec.get("shared") or ip in provider_ips))
+                       and (rec.get("cdn") or rec.get("shared") or ip in provider_ips or ip in hosting))
         if third:
             raise SystemExit("Scope enthält Adressen, die zu CDN, Shared Hosting oder einem Drittanbieter gehören "
                              "und nicht aktiv gescannt werden: " + ", ".join(third[:5])
-                             + ". Diese Adressen aus dem Scope entfernen.")
+                             + ". Diese Adressen aus dem Scope entfernen."
+                             + (" Eigene Server mit Hosting-Panel zusätzlich mit --extra-ips angeben." if any(not ipdata[ip].get("shared") for ip in set(third) & set(hosting)) else ""))
         if confirm is not None:
             lines = []
             for n in nets:

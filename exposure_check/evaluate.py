@@ -67,6 +67,14 @@ class Collector:
         if not any(a["asset"] == asset for a in f["assets"]):
             f["assets"].append({"asset": asset, "evidence": evidence})
 
+    def soften(self, fid: str, severity: str) -> None:
+        """Mildere Einstufung und eigene Texte für Dienste auf Shared Hosting."""
+        f = self.items[fid]
+        sla = self.rules.get("sla") or {}
+        f.update((self.rules["hosting"].get("texts") or {}).get(f["group"]) or {})
+        f["severity"] = severity
+        f["sla_days"] = lookup(sla.get("map"), "port:" + f["group"], (sla.get("default") or {}).get(severity))
+
     def findings(self) -> List[dict]:
         order = {s: i for i, s in enumerate(self.rules["severity_order"])}
         return sorted(self.items.values(), key=lambda f: (order[f["severity"]], -len(f["assets"]), f["title"]))
@@ -266,9 +274,36 @@ def ip_context(result: dict) -> dict:
     return {"ip_hosts": ip_hosts, "active": active, "ips": ips, "third": third}
 
 
+def hosting_panel(ports, rules: dict) -> str:
+    """Hosting-Panel (cPanel), erkannt an mehreren seiner Ports. Liefert den Namen oder ""."""
+    h = rules.get("hosting") or {}
+    own = {int(p) for p in ports or []}
+    hits = sum(p in own for p in h.get("panel_ports") or [])
+    return h["panel"] if hits > 0 and hits >= h["panel_min"] else ""
+
+
+def hosting_ips(result: dict, rules: dict) -> Dict[str, str]:
+    """Adressen auf Shared Hosting: Panel-Ports oder viele fremde Domains auf derselben IP. Manuell ergänzte und
+    aktiv geprüfte Adressen gelten als eigene Server, ausser beide Merkmale treffen zu."""
+    ctx = ip_context(result)
+    out = {}
+    for ip in sorted(ctx["ips"]):
+        rec, act = ctx["ips"][ip], ctx["active"].get(ip)
+        if rec.get("cdn"):
+            continue
+        panel = hosting_panel(list(rec.get("ports") or []) + [s["port"] for s in act or []], rules)
+        shared = bool(rec.get("shared"))
+        if (panel and shared) or ((panel or shared) and not rec.get("manual") and ip not in ctx["active"]):
+            out[ip] = "Shared Hosting" + (f" ({panel})" if panel else "")
+    return out
+
+
 def eval_ips(result: dict, c: Collector) -> None:
     rules = c.rules
     ctx = ip_context(result)
+    hosting = hosting_ips(result, rules)
+    hosting_ports = (rules.get("hosting") or {}).get("ports") or {}
+    soft, hard = set(), set()
     ip_hosts, active, ips = ctx["ip_hosts"], ctx["active"], ctx["ips"]
     cves = result.get("cves") or {}
 
@@ -296,9 +331,30 @@ def eval_ips(result: dict, c: Collector) -> None:
                 continue
             relevant.append(port)
         vulns = rec.get("vulns") or []
+
+        def add_port(port: int) -> None:
+            ev = f"Port {port}/tcp"
+            if port in products:
+                ev += f"; Dienst: {products[port]}"
+            ev += host_txt
+            if ip in hosting and str(port) in hosting_ports:
+                ev += f"; vermutlich {hosting[ip]}"
+                soft.add(port)
+            else:
+                hard.add(port)
+            if port in sources:
+                ev += " [nmap]" if sources[port] == "nmap" else " [aktiv bestätigt]"
+            c.add(f"port_{port}", ip, ev)
+
         if ctx["third"][ip]:
             parts, alarm = [], []
             crit = [p for p in relevant if rules["ports"][str(p)]["severity"] == "critical"]
+            if ip in hosting:
+                # Offene Datenbank auf Shared Hosting: eigenes, milderes Finding statt Alarmzeichen
+                for p in [p for p in crit if str(p) in hosting_ports]:
+                    add_port(p)
+                    crit.remove(p)
+                    relevant.remove(p)
             if crit:
                 alarm.append("kritische Ports: " + ", ".join(str(p) for p in crit))
             if any(rules["tags"].get(t) == "host_compromised" for t in rec.get("tags") or []):
@@ -318,13 +374,7 @@ def eval_ips(result: dict, c: Collector) -> None:
                 c.add("shared_infra", ip, "; ".join(parts) + host_txt)
             continue
         for port in relevant:
-            ev = f"Port {port}/tcp"
-            if port in products:
-                ev += f"; Dienst: {products[port]}"
-            ev += host_txt
-            if port in sources:
-                ev += " [nmap]" if sources[port] == "nmap" else " [aktiv bestätigt]"
-            c.add(f"port_{port}", ip, ev)
+            add_port(port)
         for tag in rec.get("tags") or []:
             fid = rules["tags"].get(tag)
             if fid:
@@ -344,6 +394,9 @@ def eval_ips(result: dict, c: Collector) -> None:
             shown = ", ".join(fmt_cve(x, cves.get(x)) for x in lst[:6])
             more = f" und {len(lst) - 6} weitere" if len(lst) > 6 else ""
             c.add(fid, ip, f"{len(lst)} CVE(s): {shown}{more}{host_txt}")
+    # Milder bewertet wird nur, wenn alle betroffenen Adressen Shared Hosting sind
+    for port in soft - hard:
+        c.soften(f"port_{port}", hosting_ports[str(port)])
 
 
 # ---------------------------------------------------------------- TLS
@@ -675,6 +728,7 @@ def evaluate(result: dict, rules: dict) -> dict:
             f["triage"] = t["status"]
             f["note"] = t.get("note") or ""
     result["findings"] = findings
+    result["hosting"] = hosting_ips(result, rules)
     result["score"] = compute_score(findings, result, rules)
     prioritize(findings, result, rules)
     plan_gains(findings, result, rules)
