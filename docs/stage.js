@@ -1,7 +1,9 @@
 /* Scan-Bühne: Punkt-Weltkarte, die auf gefundene Systeme zoomt, und ein Grossraumbüro voller Analysten, die mit dem Rücken
-   zu uns an ihren Bildschirmen sitzen. Ist ihr Team dran, sind sie im Fokus und auf dem Bildschirm läuft mit, was die
-   Prüfung gerade findet. Sonst schauen sie Videos, suchen nach Rezepten oder spielen Karten. Man kann sie hochheben,
-   schütteln, werfen und befehligen. Reine Darstellung: die Bühne bekommt Ereignisse vom Sammler (Phasen, Zeilen, Hosts,
+   zu uns an ihren Bildschirmen sitzen. Läuft eine Prüfung, arbeiten fast alle mit: das Team, das dran ist, tippt im Fokus,
+   die anderen lesen mit und prüfen gegen. Nur ein, zwei Analysten machen trotzdem Pause. Ohne Prüfung schauen sie Videos,
+   suchen nach Rezepten oder spielen Karten. Man kann sie hochheben,
+   schütteln, werfen und befehligen. Wer geworfen wird, fliegt aus der Bühne hinaus über die ganze Seite: Fliegende Figuren
+   zeichnet eine durchsichtige Ebene über dem Fenster, die keine Klicks abfängt. Ab und zu büxt auch einer von selbst aus. Reine Darstellung: die Bühne bekommt Ereignisse vom Sammler (Phasen, Zeilen, Hosts,
    Adressen) und liefert zwei Dinge zurück: gate() hält die Prüfung an, solange pausiert ist, turbo() meldet, ob doppelt
    so viele DNS-Abfragen parallel laufen sollen. */
 (function (root) {
@@ -73,8 +75,16 @@
     var st = { w: 0, mh: 0, fh: 322, dpr: 1, t: 0, active: false, paused: false, turbo: false, phase: null, domain: "", hosts: 0, hostPop: 0, rules: null,
                cam: { lon: HOME.lon, lat: HOME.lat, z: 1 }, target: { lon: HOME.lon, lat: HOME.lat, z: 1 }, pings: [], byIp: {}, hostOf: {}, perCc: {},
                steps: {}, stats: {}, feeds: {}, teamDone: {}, toasts: [], fx: [], fin: null, held: null, lift: null, open: null, hover: null, missed: false,
-               samples: [], shake: 0 };
+               samples: [], shake: 0, escape: 22 };
     var bots = [], waiters = [], changed = opts.onChange || function () {};
+    // Ebene über dem ganzen Fenster: dort fliegen geworfene Figuren, Staub und Sprechblasen, auch ausserhalb der Bühne
+    var doc = root.document, sky = doc.createElement("canvas"), main = ctx, skyCtx = sky.getContext("2d"), skyDirty = false;
+    sky.className = "stage-sky"; sky.setAttribute("aria-hidden", "true"); doc.body.appendChild(sky);
+    // Fensterränder in Bühnen-Koordinaten
+    function bounds() {
+      var r = canvas.getBoundingClientRect(), vw = root.innerWidth || st.w, vh = root.innerHeight || st.mh + st.fh;
+      return { l: -r.left, r: vw - r.left, t: -r.top, b: vh - r.top, x: r.left, y: r.top, vw: vw, vh: vh };
+    }
 
     function size() {
       var w = canvas.clientWidth || canvas.parentNode.clientWidth || 600;
@@ -107,12 +117,18 @@
         }
       });
       if (old.length === bots.length) old.forEach(function (o, k) { bots[k].cheer = o.cheer; bots[k].chill = o.chill; });
+      // Während einer Prüfung arbeiten alle, bis auf etwa jeden Zwölften. Die vier Teamchefs vorne links sind nie darunter.
+      bots.filter(function (b) { return b.i >= 4; }).sort(function (a, b) { return hash("lazy" + a.i) - hash("lazy" + b.i); })
+          .slice(0, Math.max(1, Math.round(bots.length / 12))).forEach(function (b) { b.lazy = true; });
       st.held = null; st.lift = null; st.open = null;
       if (bubble) bubble.classList.add("hidden");
     }
     function seatHead(b) { return { x: b.sx, y: b.sy - 54 * b.s }; }
     function floorY() { return st.mh + st.fh - 46; }            // Kopfhöhe einer Figur, die vorne auf dem Boden steht
     function activeTeam() { return st.active && st.phase ? teamOf(st.phase) : null; }
+    // Arbeitet gerade: alle ausser den paar Faulen, solange die Prüfung läuft und nicht pausiert ist
+    function working(b) { return st.active && !st.paused && !st.fin && !b.lazy; }
+    function leading(b) { return working(b) && activeTeam() === b.team; }
     function retarget() {
       if (!st.pings.length) { st.target = { lon: HOME.lon, lat: HOME.lat, z: 1 }; return; }
       var a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
@@ -224,7 +240,7 @@
       ctx.fillStyle = "rgba(7,13,24,.8)"; ctx.fillRect(0, 0, st.w, 26);
       ctx.font = "500 11px " + FONT; ctx.textBaseline = "top"; ctx.textAlign = "left";
       var left = st.fin ? "Auswertung" : st.paused ? "Pausiert. Einen Analysten hochheben, um weiterzumachen." : st.active ? "› " + (PHASES[st.phase] || "Prüfung läuft") + (st.turbo ? " (Turbo)" : "") :
-        st.w < 440 ? "Tipp: Analysten antippen" : "Bereit. Tipp: Heb einen Analysten hoch, schüttle ihn oder wirf ihn.";
+        st.w < 440 ? "Tipp: Analysten antippen" : "Bereit. Tipp: Heb einen Analysten hoch, schüttle ihn oder wirf ihn aus der Box.";
       ctx.fillStyle = st.paused ? C.medium : C.accent; ctx.fillText(left, 10, 9);
       if ((st.active || st.pings.length) && st.w >= 520) {
         var cc = {}; st.pings.forEach(function (p) { cc[p.cc] = 1; });
@@ -277,7 +293,7 @@
       if (st.paused) return "sleep";
       var done = st.teamDone[b.team.id];
       if (done && st.t - done.at < 2.4 && !(activeTeam() === b.team && st.phase !== done.phase)) return "done";
-      if (activeTeam() === b.team && !st.paused) return "term";
+      if (working(b)) return "term";
       return b.chill;
     }
     // Inhalt eines Bildschirms in lokalen Koordinaten: Terminal mit echten Funden, Erledigt-Anzeige oder Freizeit
@@ -287,8 +303,10 @@
       ctx.textBaseline = "top"; ctx.textAlign = "left";
       if (mode === "term") {
         ctx.fillStyle = "#03070e"; ctx.fillRect(x, y, w, h);
-        var feed = lines(team), rowsN = 4, off = Math.min((b.slot % 3) * 2, Math.max(0, feed.length - rowsN)), end = Math.max(0, feed.length - off), from = Math.max(0, end - rowsN);
-        text(fit(team.id + "@ec $ " + (team.cmd[st.phase] || "scan"), w - 4, 5), x + 2, y + 2, 5, team.color, 600);
+        // Wer nicht im Team ist, das dran ist, liest dessen Funde mit und prüft gegen
+        var lead = activeTeam(), own = lead === team, src = own || !lead ? team : lead;
+        var feed = lines(src), rowsN = 4, off = Math.min(((own ? b.slot : b.i) % 3) * 2, Math.max(0, feed.length - rowsN)), end = Math.max(0, feed.length - off), from = Math.max(0, end - rowsN);
+        text(fit(team.id + "@ec $ " + (own ? team.cmd[st.phase] || "scan" : lead ? "tail -f " + lead.id : "init"), w - 4, 5), x + 2, y + 2, 5, team.color, 600);
         var shown = feed.slice(from, end);
         if (!shown.length) {
           var spin = "|/-\\"[Math.floor(t * 8) % 4];
@@ -442,7 +460,7 @@
     }
     // Arbeitsplatz von hinten: Bildschirm mit Inhalt, Tisch, Analyst mit dem Rücken zu uns, Stuhllehne davor
     function drawStation(b, dt) {
-      var team = b.team, focus = activeTeam() === team && !st.paused, dim = ROWS[b.row].a, fin = st.fin;
+      var team = b.team, focus = working(b), lead = leading(b), dim = ROWS[b.row].a, fin = st.fin;
       var hovered = st.hover === b, away = b.mode !== "sit";
       if (b.bounce > 0) b.bounce = Math.max(0, b.bounce - dt * 3.2);
       if (b.cheer > 0) b.cheer = Math.max(0, b.cheer - dt);
@@ -456,10 +474,10 @@
       ctx.save(); ctx.translate(b.sx, b.sy); ctx.scale(b.s, b.s); ctx.globalAlpha = dim;
       if (b.bump > 0) ctx.rotate(Math.sin(b.bump * 18) * 0.08 * b.bump);
       // Bildschirmlicht
-      if (focus && !still) { ctx.fillStyle = team.color; ctx.globalAlpha = dim * (0.08 + 0.03 * Math.sin(st.t * 7 + b.seed * 20)); ctx.beginPath(); ctx.ellipse(0, -86, 46, 30, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = dim; }
+      if (focus && !still) { ctx.fillStyle = team.color; ctx.globalAlpha = dim * ((lead ? 0.1 : 0.05) + 0.03 * Math.sin(st.t * 7 + b.seed * 20)); ctx.beginPath(); ctx.ellipse(0, -86, 46, 30, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = dim; }
       // Bildschirm auf Fuss, so hoch, dass der Kopf nur den unteren Rand verdeckt
       ctx.fillStyle = "#26365a"; ctx.fillRect(-3, -66, 6, 19); ctx.fillRect(-11, -48, 22, 2);
-      rr(ctx, -31, -107, 62, 41, 3); ctx.fillStyle = "#0a1120"; ctx.fill(); ctx.strokeStyle = focus ? team.color : hovered ? "#4b6496" : "#2b3d63"; ctx.lineWidth = 1.2; ctx.stroke();
+      rr(ctx, -31, -107, 62, 41, 3); ctx.fillStyle = "#0a1120"; ctx.fill(); ctx.strokeStyle = lead ? team.color : hovered ? "#4b6496" : focus ? "#3a5a8c" : "#2b3d63"; ctx.lineWidth = 1.2; ctx.stroke();
       drawScreen(b, -28.5, -104.5, 57, 36);
       // Tisch, Tastatur, Tasse, Pflanze
       ctx.fillStyle = C.desk; ctx.beginPath(); ctx.moveTo(-40, -46); ctx.lineTo(40, -46); ctx.lineTo(44, -40); ctx.lineTo(-44, -40); ctx.closePath(); ctx.fill();
@@ -472,7 +490,7 @@
       if (b.plant) { ctx.fillStyle = "#31466f"; ctx.fillRect(-38, -52, 6, 6); ctx.strokeStyle = C.ok; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(-35, -52); ctx.lineTo(-38, -59); ctx.moveTo(-35, -52); ctx.lineTo(-35, -61); ctx.moveTo(-35, -52); ctx.lineTo(-32, -58); ctx.stroke(); }
       if (!away) {
         if (b.turn > 0.5) drawFacing(b, dim);
-        else drawBack(b, focus, dim);
+        else drawBack(b, focus, dim, lead);
       }
       // Stuhllehne vor dem Rücken
       if (!(b.turn > 0.5)) {
@@ -487,7 +505,7 @@
       var hd = seatHead(b);
       b.box = away ? null : [b.sx - 18 * b.s, hd.y - 22 * b.s, 36 * b.s, 76 * b.s];
     }
-    function drawBack(b, focus, dim) {
+    function drawBack(b, focus, dim, lead) {
       var team = b.team, sq = b.turn > 0 ? Math.max(0.05, Math.abs(Math.cos(b.turn * Math.PI))) : 1;
       var lean = focus ? -3 : st.paused ? 6 : 2, hx = 0, tilt = 0, up = 0, bob = 0;
       if (b.cheer > 0) { up = Math.min(1, b.cheer * 3); lean = -4 - Math.abs(Math.sin(b.cheer * 12)) * 3; }
@@ -498,7 +516,7 @@
       else if (b.act === "stretch") up = Math.sin(clamp(b.actT / 1.3, 0, 1) * Math.PI);
       else if (!focus && b.chill === "video" && !still) bob = Math.abs(Math.sin(st.t * 4.2 + b.seed * 9)) * 1.4;
       var y0 = -54 + lean - Math.sin(b.bounce * Math.PI) * 6 - bob;
-      var speed = (st.turbo ? 2.3 : 1) * (focus ? 2.4 : 0.4), type = still || st.paused || !focus ? 0 : st.t * 11 * speed + b.seed * 20;
+      var speed = (st.turbo ? 2.3 : 1) * (lead ? 2.4 : focus ? 1.6 : 0.4), type = still || st.paused || !focus ? 0 : st.t * 11 * speed + b.seed * 20;
       ctx.save(); ctx.scale(sq, 1);
       ctx.strokeStyle = team.color; ctx.lineWidth = 3.2; ctx.lineCap = "round"; ctx.beginPath();
       // Arme: tippen (Hände am Tisch), jubeln (hoch), strecken, Kaffee, entspannt
@@ -517,7 +535,7 @@
       // Rücken mit Teamlicht
       rr(ctx, -12, -40 + lean * 0.4, 24, 24, 6); ctx.fillStyle = C.shell; ctx.fill(); ctx.strokeStyle = team.color; ctx.lineWidth = st.hover === b ? 2.2 : 1.5; ctx.stroke();
       ctx.fillStyle = team.color; ctx.globalAlpha = dim * (focus && !still ? 0.55 + 0.45 * Math.sin(st.t * 9 + b.seed * 9) : 0.5); ctx.fillRect(-1.2, -36 + lean * 0.4, 2.4, 7); ctx.globalAlpha = dim;
-      backHead(hx, y0, team.color, focus, tilt);
+      backHead(hx, y0, team.color, lead, tilt);
       ctx.restore();
       if (st.paused && !still) {
         ctx.font = "600 10px " + FONT; ctx.textBaseline = "alphabetic"; ctx.fillStyle = team.color;
@@ -555,9 +573,12 @@
       else if (b.mode === "hover") { var e = still ? 1 : Math.min(1, dt * 9); b.pos.x += (b.tgt.x - b.pos.x) * e; b.pos.y += (b.tgt.y - b.pos.y) * e; b.ang *= 1 - Math.min(1, dt * 5); b.fs += (1.2 - b.fs) * e; }
       else if (b.mode === "fly") {
         b.vel.y += 1500 * dt; b.pos.x += b.vel.x * dt; b.pos.y += b.vel.y * dt; b.ang += b.spin * dt;
-        if (b.pos.x < 18) { b.pos.x = 18; b.vel.x = Math.abs(b.vel.x) * 0.6; b.spin = -b.spin * 0.6; wall(b); }
-        if (b.pos.x > st.w - 18) { b.pos.x = st.w - 18; b.vel.x = -Math.abs(b.vel.x) * 0.6; b.spin = -b.spin * 0.6; wall(b); }
-        if (b.pos.y < 34) { b.pos.y = 34; b.vel.y = Math.abs(b.vel.y) * 0.5; wall(b); }
+        // Wände sind die Fensterränder, nicht die Bühne. Wer neben der Bühne herunterfällt, landet am unteren Fensterrand.
+        var bd = bounds();
+        if (b.pos.x < bd.l + 18) { b.pos.x = bd.l + 18; b.vel.x = Math.abs(b.vel.x) * 0.6; b.spin = -b.spin * 0.6; wall(b); }
+        if (b.pos.x > bd.r - 18) { b.pos.x = bd.r - 18; b.vel.x = -Math.abs(b.vel.x) * 0.6; b.spin = -b.spin * 0.6; wall(b); }
+        if (b.pos.y < bd.t + 34) { b.pos.y = bd.t + 34; b.vel.y = Math.abs(b.vel.y) * 0.5; wall(b); }
+        fl = Math.min(b.pos.x > 0 && b.pos.x < st.w ? fl : Infinity, bd.b - 40);
         // Zusammenstoss mit sitzenden Kollegen: die schimpfen, der Flieger prallt ab
         // Höchstens drei Zusammenstösse pro Flug, damit niemand auf den Köpfen der anderen liegen bleibt.
         if ((b.hits || 0) < 3) bots.forEach(function (o) {
@@ -620,7 +641,8 @@
       if (!(b.sayT > 0) || !b.say) return;
       var p = b.mode === "sit" ? seatHead(b) : b.pos;
       ctx.font = "600 11px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-      var tw = ctx.measureText(b.say).width, bx = clamp(p.x, tw / 2 + 8, st.w - tw / 2 - 8), by = Math.max(40, p.y - (b.mode === "sit" ? 30 * b.s + 46 : 34));
+      var bd = b.mode === "sit" ? { l: 0, r: st.w, t: 0 } : bounds();
+      var tw = ctx.measureText(b.say).width, bx = clamp(p.x, bd.l + tw / 2 + 8, bd.r - tw / 2 - 8), by = Math.max(bd.t + 40, p.y - (b.mode === "sit" ? 30 * b.s + 46 : 34));
       ctx.globalAlpha = clamp(b.sayT * 3, 0, 1);
       ctx.fillStyle = "rgba(7,13,24,.92)"; rr(ctx, bx - tw / 2 - 6, by - 13, tw + 12, 18, 4); ctx.fill(); ctx.strokeStyle = b.team.color; ctx.lineWidth = 1; ctx.stroke();
       ctx.fillStyle = b.team.color; ctx.fillText(b.say, bx, by); ctx.globalAlpha = 1; ctx.textAlign = "left";
@@ -699,15 +721,39 @@
       ROWS.forEach(function (row, r) {
         bots.forEach(function (b) { if (b.row === r) drawStation(b, dt); });
       });
-      bots.forEach(function (b) { if (b.mode !== "sit") drawFree(b, dt); });
-      drawFx(dt);
-      bots.forEach(function (b) { if (b.sayT > 0) { b.sayT -= dt; drawSpeech(b); } });
+      // Alles, was fliegt, auf die Ebene über dem Fenster
+      var free = bots.some(function (b) { return b.mode !== "sit"; }) || st.fx.length || bots.some(function (b) { return b.sayT > 0; });
+      if (free || skyDirty) {
+        var bd = bounds(), dpr = Math.min(2, root.devicePixelRatio || 1);
+        if (sky.width !== Math.round(bd.vw * dpr) || sky.height !== Math.round(bd.vh * dpr)) { sky.width = Math.round(bd.vw * dpr); sky.height = Math.round(bd.vh * dpr); }
+        ctx = skyCtx;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, bd.vw, bd.vh); ctx.translate(bd.x, bd.y);
+        bots.forEach(function (b) { if (b.mode !== "sit") drawFree(b, dt); });
+        drawFx(dt);
+        bots.forEach(function (b) { if (b.sayT > 0) { b.sayT -= dt; drawSpeech(b); } });
+        ctx = main; skyDirty = !!free;
+      }
       if (st.open) placeBubble();
+    }
+    function clearSky() { if (skyDirty) { skyCtx.setTransform(1, 0, 0, 1, 0, 0); skyCtx.clearRect(0, 0, sky.width, sky.height); skyDirty = false; } }
+    // Ohne Prüfung büxt ab und zu einer aus: springt aus der Bühne, dreht eine Runde über die Seite und kommt zurück
+    function escapee(dt) {
+      if (still || st.active || st.fin || st.held || st.lift || st.paused || bots.some(function (b) { return b.mode !== "sit"; })) return;
+      st.escape -= dt;
+      if (st.escape > 0) return;
+      st.escape = 25 + Math.random() * 25;
+      var front = bots.filter(function (b) { return b.row === 2; }), b = front[Math.floor(Math.random() * front.length)];
+      if (!b) return;
+      var h = seatHead(b), out = b.sx < st.w / 2 ? -1 : 1;
+      b.pos = { x: h.x, y: h.y }; b.fs = b.s; b.mode = "fly"; b.hits = 0; b.spin = out * 7;
+      b.vel = { x: out * (260 + Math.random() * 220), y: -(1050 + Math.random() * 250) };
+      b.say = ["Frische Luft!", "Bin kurz weg!", "Juhuu, Pause!", "Ich muss hier raus!"][Math.floor(Math.random() * 4)]; b.sayT = 1.3;
+      changed(state());
     }
     var last = 0;
     function frame(ts) {
       var dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts;
-      if (canvas.offsetParent !== null && !root.document.hidden) { st.t += dt; draw(dt); }
+      if (canvas.offsetParent !== null && !root.document.hidden) { st.t += dt; escapee(dt); draw(dt); } else clearSky();
       root.requestAnimationFrame(frame);
     }
 
@@ -777,7 +823,13 @@
       changed(state());
     }
     function explain(b) {
-      if (st.active && activeTeam() === b.team) return b.team.work;
+      if (leading(b)) return b.team.work;
+      var lead = activeTeam();
+      if (working(b)) return lead ? "Team " + lead.job + " ist dran, ich lese mit und prüfe gegen. Auf meinem Bildschirm siehst du, was sie finden. " + b.team.idle :
+        "Wir fahren gerade hoch. Gleich kommen die ersten Antworten. " + b.team.idle;
+      if (st.active && b.lazy && !st.paused) return { video: "Psst. Alle anderen arbeiten, ich schaue noch kurz dieses Video fertig.", search: "Ich recherchiere. Für die Arbeit. Ungefähr.",
+        repo: "Ich lese fremden Code. Das ist praktisch Weiterbildung.", series: "Nur noch diese eine Folge, dann helfe ich mit. Versprochen.",
+        chat: "Jemand muss ja das Mittagessen organisieren, während die anderen arbeiten.", cards: "Die anderen schaffen das schon. Ich lege nur noch diese Runde fertig." }[b.chill] + " " + b.team.idle;
       var chill = { video: "Ich schaue ein Video, bis mein Team dran ist.", search: "Ich suche nur kurz was. Privat.", repo: "Ich stöbere in Code von anderen Leuten.",
                     series: "Nur noch diese Folge.", chat: "Ich kläre gerade das Mittagessen.", cards: "Ich lege Karten. Ehrlich gesagt verliere ich." }[b.chill] || "";
       return (st.active ? "Mein Team ist gleich dran. " + chill + " " : "") + b.team.idle;
@@ -814,6 +866,17 @@
       canvas.style.cursor = "grabbing";
       if (still) draw();
     });
+    // Figuren ausserhalb der Bühne lassen sich auch packen. Sonst gehen Klicks ungestört an die Seite.
+    doc.addEventListener("pointerdown", function (e) {
+      if (e.target === canvas || canvas.offsetParent === null) return;
+      var pt = point(e), b = null;
+      bots.forEach(function (o) { var bx = o.box; if (o.mode !== "sit" && bx && pt.x >= bx[0] && pt.x <= bx[0] + bx[2] && pt.y >= bx[1] && pt.y <= bx[1] + bx[3]) b = o; });
+      if (!b) return;
+      e.preventDefault(); e.stopPropagation(); st.missed = false;
+      pick(b, pt.x, pt.y);
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ohne Capture geht es auch */ }
+      if (still) draw();
+    }, true);
     canvas.addEventListener("pointermove", function (e) {
       var pt = point(e), b = st.held;
       if (b) {
@@ -821,7 +884,8 @@
         if (prev && now > prev.t) b.pvx = b.pvx * 0.6 + ((pt.x - prev.x) / ((now - prev.t) / 1000)) * 0.4;
         st.samples.push({ t: now, x: pt.x, y: pt.y }); if (st.samples.length > 14) st.samples.shift();
         if (Math.abs(pt.x - b.start.x) + Math.abs(pt.y - b.start.y) > 5) b.moved = true;
-        b.pos.x = clamp(pt.x + b.grab.x, 18, st.w - 18); b.pos.y = clamp(pt.y + b.grab.y, 30, floorY());     // überall hin, auch über die Karte
+        var bd = bounds();
+        b.pos.x = clamp(pt.x + b.grab.x, bd.l + 18, bd.r - 18); b.pos.y = clamp(pt.y + b.grab.y, bd.t + 30, bd.b - 40);     // überall hin, auch aus der Bühne hinaus
         if (still) draw();
         return;
       }
@@ -925,7 +989,7 @@
                feeds: Object.keys(st.feeds).reduce(function (a, k) { a[k] = st.feeds[k].length; return a; }, {}), stats: st.stats,
                lifted: st.lift ? st.lift.i : null, held: st.held ? st.held.i : null,
                bots: bots.map(function (b) { var h = b.mode === "sit" ? seatHead(b) : b.pos;
-                 return { i: b.i, name: b.name, team: b.team.id, row: b.row, mode: b.mode, x: h.x, y: h.y, screen: screenMode(b), turned: b.turn > 0.5 }; }) };
+                 return { i: b.i, name: b.name, team: b.team.id, row: b.row, mode: b.mode, lazy: !!b.lazy, x: h.x, y: h.y, screen: screenMode(b), turned: b.turn > 0.5 }; }) };
     }
 
     size();

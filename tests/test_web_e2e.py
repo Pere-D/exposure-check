@@ -159,10 +159,13 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         assert gate[2]["pings"] == 2 and gate[2]["countries"] == 2 and gate[2]["zoom"] > 2 and gate[2]["hosts"] == 3
         # Schritt-Anzeige: DNS erledigt, abgeschaltete Schritte übersprungen, Ports läuft
         assert gate[2]["steps"][:5] == ["done", "skip", "skip", "skip", "run"] and gate[2]["steps"][5] == "open"
-        # Bildschirme: das Team, das dran ist, sieht die echten Funde, die anderen machen Pause
-        screens = {(b["team"], b["screen"]) for b in gate[2]["bots"]}
-        assert ("ports", "term") in screens and not any(t != "ports" and sc == "term" for t, sc in screens)
-        assert gate[2]["feeds"]["ports"] == 2 and any(sc in ("video", "search", "repo", "series", "chat", "cards") for t, sc in screens)
+        # Bildschirme: während der Prüfung arbeiten fast alle und sehen die echten Funde, nur einzelne machen trotzdem Pause
+        seated = [b for b in gate[2]["bots"] if b["mode"] == "sit"]
+        chill = ("video", "search", "repo", "series", "chat", "cards")
+        assert ("ports", "term") in {(b["team"], b["screen"]) for b in seated} and {b["team"] for b in seated if b["screen"] == "term"} >= {"ct", "ports", "mail"}
+        assert all(b["screen"] in ("term", "done") for b in seated if not b["lazy"])     # "done": DNS ist eben fertig geworden and all(b["screen"] in chill for b in seated if b["lazy"])
+        assert 1 <= sum(b["lazy"] for b in seated) <= len(seated) // 8 and not any(b["lazy"] for b in seated if b["i"] < 4)
+        assert gate[2]["feeds"]["ports"] == 2
         page.click("[data-bot=fast]")
         assert page.evaluate("ecStage.turbo()") and "doppelt so viele" in page.inner_text("#bot-bubble")
         page.click("[data-bot=fast]")
@@ -179,6 +182,7 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         page.wait_for_timeout(900)
         assert any(b["turned"] for b in page.evaluate("ecStage.state().bots"))      # das Büro dreht sich um und zeigt die Note
         page.locator("#stage").screenshot(path=str(SHOTS / "9-stage-finale.png"))
+        box = page.locator("#stage-canvas").bounding_box()      # die Seite kann inzwischen gescrollt haben
         page.mouse.click(box["x"] + 12, box["y"] + 60)       # Klick auf die Bühne überspringt den Rest des Finales
         assert page.evaluate("window.__fin") < 2600
         page.click("[data-bot=down]")                      # absetzen: fällt zurück auf den Stuhl
@@ -221,7 +225,7 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
                        "Ähnliche Domains", "Bedrohungsliste", "geteilter oder Anbieter-Infrastruktur"):
             assert any(needle in t for t in titles), (needle, titles)
         assert not any("cPanel" in t or "8080" in t for t in titles)          # Shopify-IP wird nicht angelastet
-        text = page.inner_text("#report")
+        text = page.text_content("#report")
         assert "Vorläufige Note" in text and "Zusammenfassung für das Management" in text and "Grenzen dieser Prüfung" in text
         assert "4 Lookups" in page.inner_text("#mail") and "letsencrypt.org" in page.inner_text("#mail")
         assert "Microsoft 365" in page.inner_text("#vendors") and "EXAMPLE-NET" in page.inner_text("#vendors")
@@ -235,8 +239,10 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         assert "Wirkung" in plan and "Asset-Wert hoch" in plan and "P1" in plan and "+" in plan
         assert "Ransomware-Anfälligkeit" in text and "Fernzugriff offen" in text
         assert "other.com" in page.inner_text("#related") and "notexample.ch" not in page.inner_text("#related")
-        # Der Befehl für den eigenen Rechner steht direkt unter der Note
-        assert page.is_visible("#report #step2") and page.evaluate("document.querySelector('#report .hero').nextElementSibling.id") == "step2"
+        # Statt einer langen Seite: Reiter unter der Note. Der Befehl für den eigenen Rechner steht zuoberst in der Übersicht.
+        assert page.evaluate("document.querySelector('#report .hero').nextElementSibling.className") == "rtabs"
+        assert page.locator(".rtab").all_inner_texts()[0] == "Übersicht" and page.is_visible("#tab-overview") and page.is_hidden("#tab-findings")
+        assert page.is_visible("#report #step2") and page.evaluate("document.querySelector('#tab-overview').firstElementChild.id") == "step2"
         page.click(".tab[data-os=mac]")
         cmd = page.inner_text("#cmd-text")
         assert "python3 -I collect.py --domain example.ch --hosts example.ch,www.example.ch" in cmd
@@ -272,6 +278,18 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         assert js["dangling"] == py["dangling"] and js["vendors"] == py["vendors"] and js["lookalikes"] == py["lookalikes"]
         assert js["cves"] == py["cves"] and js["mail"]["dkim"] == py["mail"]["dkim"]
 
+        # Reiter wechseln: ein Klick zeigt nur noch diesen Bereich, Pfeiltasten gehen weiter
+        page.click(".rtab[data-tab=plan]")
+        assert page.is_visible("#plan") and page.is_hidden("#tab-overview") and page.get_attribute(".rtab[data-tab=plan]", "aria-selected") == "true"
+        page.keyboard.press("ArrowRight")
+        assert page.is_visible("#tab-mail") and page.is_hidden("#tab-plan")
+        page.click(".rtab[data-tab=inventory]")
+        page.screenshot(path=str(SHOTS / "1b-report-assets.png"), full_page=False)
+        page.click(".count-critical")                    # Klick auf eine Zahl unter der Note öffnet die Findings, gefiltert
+        assert page.is_visible("#tab-findings") and page.is_hidden("#tab-inventory")
+        page.click(".filters .chip[data-filter=all]")
+        page.screenshot(path=str(SHOTS / "1c-report-findings.png"), full_page=False)
+
         # Fehlalarm markieren: Finding bleibt sichtbar, zählt aber nicht mehr
         crit_before = page.inner_text(".count-critical b")
         page.click("details.finding:has-text('RDP') > summary")
@@ -282,16 +300,17 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
 
         # Collector-Datei: Geheimnisse werden beim Import entfernt
         page.set_input_files("#file", str(collector_file))
-        page.wait_for_selector("#step2-done:not(.hidden)", timeout=10000)
+        page.wait_for_selector("#step2-done:not(.hidden)", state="attached", timeout=10000)
         open_all(page)
-        text = page.inner_text("#report")
+        assert page.is_visible("#tab-findings")              # der gewählte Reiter bleibt beim Neuzeichnen stehen
+        text = page.text_content("#report")
         assert "Browser + lokaler Collector" in text and "Vorläufige Note" not in text
         titles = page.locator(".finding .f-title").all_inner_texts()
         assert any("HSTS fehlt" in t for t in titles) and any("TLS 1.0 aktiviert" in t for t in titles)
         for needle in ("Konfigurationsdatei mit Zugangsdaten", "Versionsverwaltung öffentlich", "Zonentransfer", "STARTTLS fehlt",
                        "Veraltete JavaScript-Bibliothek", "CMS und Version", "Redis"):
             assert any(needle in t for t in titles), (needle, titles)
-        assert "<script>alert" not in page.content() and "<b>x</b>" not in page.inner_text("#report") and "Telnet" not in " ".join(titles)
+        assert "<script>alert" not in page.content() and "<b>x</b>" not in page.text_content("#report") and "Telnet" not in " ".join(titles)
         assert "[aktiv bestätigt]" in page.text_content("#findings") and "Tiefenprüfung" in page.text_content("#method")
         assert SECRET not in page.content()
         full = download(page, "#export-json", tmp_path / "full.json").read_text(encoding="utf-8")
