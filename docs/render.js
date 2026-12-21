@@ -156,7 +156,7 @@
       html += '<div class="diff"><h3>Veränderung seit ' + fmtDate(d.since, true) + "</h3><p>Score " +
         (d.delta === null || d.delta === undefined ? "nicht vergleichbar" : d.delta > 0 ? '<span class="ok">+' + esc(d.delta) + "</span>" : d.delta < 0 ? '<span class="bad">' + esc(d.delta) + "</span>" : "unverändert") +
         " · " + d.added.length + " neu · " + d.resolved.length + " behoben" + ((d.unknown || []).length ? " · " + d.unknown.length + " diesmal nicht prüfbar" : "") + "</p>" +
-        ((d.unknown || []).length ? '<p class="small"><b>Nicht prüfbar (nicht behoben):</b> ' + esc(d.unknown.slice(0, 8).join("; ")) + (d.unknown.length > 8 ? " …" : "") + "</p>" : "") +
+        ((d.unknown || []).length ? '<p class="small"><b>Diesmal nicht gefunden oder nicht prüfbar (nicht behoben):</b> ' + esc(d.unknown.slice(0, 8).join("; ")) + (d.unknown.length > 8 ? " …" : "") + "</p>" : "") +
         (d.added.length ? '<p class="small"><b>Neu:</b> ' + esc(d.added.slice(0, 8).join("; ")) + (d.added.length > 8 ? " …" : "") + "</p>" : "") +
         (d.resolved.length ? '<p class="small"><b>Behoben:</b> ' + esc(d.resolved.slice(0, 8).join("; ")) + (d.resolved.length > 8 ? " …" : "") + "</p>" : "") + "</div>";
     }

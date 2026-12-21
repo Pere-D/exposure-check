@@ -538,8 +538,20 @@
   function diff(prevKeys, prevScore, result, rules) {
     var now = findingKeys(result), added = [], resolved = [], unknown = [];
     var cats = (result.score && result.score.categories) || {};
-    function checkedFor(key) {                  // «behoben» nur, wenn die Kategorie diesmal wirklich geprüft wurde
+    // Systeme, die dieser Lauf überhaupt gesehen hat. Fehlt eines (etwa weil ein Zertifikats-Log nicht antwortete),
+    // ist sein Finding nicht behoben, sondern diesmal nicht prüfbar.
+    var seen = {}, dom = (result.meta && result.meta.domain) || "";
+    Object.keys(result.ips || {}).forEach(function (ip) { seen[ip] = true; });
+    (result.hosts || []).forEach(function (h) { seen[h.name] = true; });
+    (result.dangling || []).forEach(function (d) { seen[d.name] = true; });
+    function inScope(asset) {
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(asset)) return !!seen[asset];
+      if (asset === dom || asset.indexOf("_domainkey") >= 0 || asset.slice(-dom.length - 1) !== "." + dom) return true;
+      return !!seen[asset];
+    }
+    function checkedFor(key) {                  // «behoben» nur, wenn Kategorie und System diesmal wirklich geprüft wurden
       if (!rules) return true;
+      if (!inScope(key.slice(key.indexOf("|") + 1))) return false;
       var id = key.split("|")[0], d = rules.findings[id];
       var cat = d ? d.category : id.indexOf("port_") === 0 ? "netzwerk" : null;
       return !cat || !cats[cat] || cats[cat].checked;

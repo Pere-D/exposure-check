@@ -101,13 +101,17 @@ const before = engine.evaluate(Object.assign({}, base, {ips: {'192.0.2.1': {port
 const failed = engine.evaluate(Object.assign({}, base, {ips: {'192.0.2.1': {ports: [], vulns: [], tags: [], source: 'Fehler'}}}), rules);
 const fixed = engine.evaluate(Object.assign({}, base, {ips: {'192.0.2.1': {ports: [], vulns: [], tags: [], source: 'internetdb'}}}), rules);
 const keys = engine.findingKeys(before);
+const gone = engine.evaluate(Object.assign({}, base, {hosts: [{name: 'x.ch', ips: ['192.0.2.9']}], ips: {'192.0.2.9': {ports: [], vulns: [], tags: [], source: 'internetdb'}}}), rules);
 process.stdout.write(JSON.stringify({a: engine.diff(keys, before.score.overall, failed, rules), b: engine.diff(keys, before.score.overall, fixed, rules),
+                                     c: engine.diff(keys, before.score.overall, gone, rules),
                                      ck: engine.cookieIssues('=; Path=/', []), ok: engine.cookieIssues('sid=1; Path=/', [])}));
 """
     out = json.loads(subprocess.run([NODE, "-e", script, str(WEB_DIR)], capture_output=True, text=True, check=True).stdout)
     assert out["a"]["resolved"] == [] and len(out["a"]["unknown"]) == 1 and out["a"]["delta"] is None
     assert len(out["b"]["resolved"]) == 1 and out["b"]["unknown"] == []
     assert out["ck"] is None and "fehlt" in out["ok"]
+    # Das System wurde diesmal gar nicht gefunden: nicht behoben, sondern nicht prüfbar
+    assert out["c"]["resolved"] == [] and len(out["c"]["unknown"]) == 1
 
 
 @pytest.mark.skipif(NODE is None, reason="node nicht installiert")
