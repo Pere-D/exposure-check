@@ -124,7 +124,8 @@ def run_script(tmp_path, *args):
     return json.loads(text)
 
 
-def test_full_run_matches_python_collector(collector, serve, tmp_path, rules):
+def test_full_run_matches_python_collector(collector, serve, tmp_path, rules, monkeypatch):
+    monkeypatch.setattr(collector, "resolve_public", lambda host, allow_private=False: "127.0.0.1")     # localhost ist je nach System zuerst ::1
     pem = make_pem(tmp_path / "rsa.pem", rsa.generate_private_key(public_exponent=65537, key_size=2048))
     https, plain = serve(pem, ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.TLSv1_3), serve()
     data = run_script(tmp_path, "-HttpsPort", https, "-HttpPort", plain)
