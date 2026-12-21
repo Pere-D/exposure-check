@@ -114,6 +114,7 @@ Diese Funktionen sind den kommerziellen Rating-Plattformen nachgebildet:
 - **Offene Ports je Server:** alle bekannten offenen Ports mit Dienst, Erklärung in einfachen Worten und Einschätzung der Gefahr, auch wenn sie nicht in die Note einfliessen.
 - **Priorität nach Asset-Wert:** P1 bis P6 aus Schweregrad und Wert des betroffenen Systems (aus dem Hostnamen abgeleitet), mit Matrix.
 - **Ransomware-Anfälligkeit:** Zahl von 0 bis 1 aus sichtbaren Einfallstoren. Offene Heuristik mit festen Gewichten in `rules.json`, keine Prognose.
+- **Scan-Verlauf (Web):** Der Reiter «Verlauf» zeigt je Domain, was seit einem früheren Scan neu, weg oder verändert ist (Note, Findings, Ports, Subdomains, CVEs). Gespeichert wird nur im Browser.
 - **Verwandte Domains:** weitere Domains aus denselben Zertifikaten.
 - **Fragebogen für den Lieferanten:** Rückfragen zu den Beobachtungen und zehn Grundfragen als Markdown.
 - **Laufende Überwachung:** Vorlage für GitHub Actions unter [examples/monitor-workflow.yml](examples/monitor-workflow.yml). Sie prüft eine Lieferantenliste wöchentlich und schlägt an, wenn eine Domain unter den Schwellwert fällt.

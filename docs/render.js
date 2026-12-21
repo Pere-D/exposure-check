@@ -124,7 +124,8 @@
       '<div class="hero-main"><p class="eyebrow">Externer Exposure-Report' + (s.preliminary ? " · vorläufig" : "") + "</p><h1>" + esc(m.domain) + "</h1>" +
       '<p class="muted">' + fmtDate(m.finished || m.started) + " · Modus: " + esc(MODE_LABELS[m.mode] || m.mode) +
       " · " + (r.hosts || []).length + " Hosts · " + Object.keys(r.ips || {}).length + " IPs</p>" + notes +
-      '<div class="counts">' + counts + "</div></div>" + '<div class="hero-cats">' + cats + "</div></section>";
+      '<div class="counts">' + counts + "</div>" + (opts.diff ? '<button type="button" class="count count-diff" data-goto="history">' + (opts.diff.total ? "<b>" + esc(opts.diff.total) + "</b> " + (opts.diff.total === 1 ? "Änderung" : "Änderungen") : "Keine Änderungen") +
+        " seit dem Scan vom " + fmtDate(opts.diff.since, true) + "</button>" : "") + "</div>" + '<div class="hero-cats">' + cats + "</div></section>";
   }
 
   function renderSummary(r, rules, opts) {
@@ -151,16 +152,87 @@
     }
     if (quick) html += "<h3>Schnell umsetzbar</h3><ul>" + quick + "</ul>";
     if (unchecked.length) html += '<p class="muted small">Nicht geprüft: ' + esc(unchecked.join(", ")) + ".</p>";
-    var d = opts.diff;
-    if (d) {
-      html += '<div class="diff"><h3>Veränderung seit ' + fmtDate(d.since, true) + "</h3><p>Score " +
-        (d.delta === null || d.delta === undefined ? "nicht vergleichbar" : d.delta > 0 ? '<span class="ok">+' + esc(d.delta) + "</span>" : d.delta < 0 ? '<span class="bad">' + esc(d.delta) + "</span>" : "unverändert") +
-        " · " + d.added.length + " neu · " + d.resolved.length + " behoben" + ((d.unknown || []).length ? " · " + d.unknown.length + " diesmal nicht prüfbar" : "") + "</p>" +
-        ((d.unknown || []).length ? '<p class="small"><b>Diesmal nicht gefunden oder nicht prüfbar (nicht behoben):</b> ' + esc(d.unknown.slice(0, 8).join("; ")) + (d.unknown.length > 8 ? " …" : "") + "</p>" : "") +
-        (d.added.length ? '<p class="small"><b>Neu:</b> ' + esc(d.added.slice(0, 8).join("; ")) + (d.added.length > 8 ? " …" : "") + "</p>" : "") +
-        (d.resolved.length ? '<p class="small"><b>Behoben:</b> ' + esc(d.resolved.slice(0, 8).join("; ")) + (d.resolved.length > 8 ? " …" : "") + "</p>" : "") + "</div>";
-    }
+    html += renderDiffBox(opts.diff);
     return html + "</section>";
+  }
+
+  // ------------------------------------------------------------ Verlauf und Vergleich (ECHistory.compare)
+  var DIFF_GROUPS = [["findings", "Findings", "behoben"], ["ports", "Offene Ports", "weg"], ["hosts", "Subdomains", "weg"], ["cves", "CVEs", "weg"]];
+  function scoreText(x) { return x.grade ? '<b class="g-' + cls(x.grade) + '">' + esc(x.grade) + "</b> " + esc(x.score) : "keine Note"; }
+  function deltaText(n) {
+    if (n === null || n === undefined) return '<span class="muted">nicht vergleichbar</span>';
+    return n > 0 ? '<span class="ok">+' + esc(n) + "</span>" : n < 0 ? '<span class="bad">−' + esc(Math.abs(n)) + "</span>" : '<span class="muted">unverändert</span>';
+  }
+  function groupCount(g, gone) {
+    if (!g) return "nicht gespeichert";
+    var t = [];
+    if (g.added.length) t.push(g.added.length + " neu");
+    if (g.removed.length) t.push(g.removed.length + " " + gone);
+    if (g.changed.length) t.push(g.changed.length + " verändert");
+    return t.join(", ") || "unverändert";
+  }
+  function modeNote(d) {
+    return d.sameMode ? "" : '<p class="small muted">Die beiden Scans hatten einen anderen Umfang (mit oder ohne lokalen Befehl). Einzelne Änderungen kommen daher, dass mehr oder weniger geprüft wurde.</p>';
+  }
+  // Kurzfassung für die Übersicht, Details stehen im Reiter «Verlauf»
+  function renderDiffBox(d) {
+    if (!d) return "";
+    var f = d.groups.findings;
+    function names(title, list) {
+      return list.length ? '<p class="small"><b>' + title + ":</b> " + esc(list.slice(0, 8).map(function (x) { return x.label; }).join("; ")) + (list.length > 8 ? " …" : "") + "</p>" : "";
+    }
+    return '<div class="diff"><h3>Veränderung seit ' + fmtDate(d.since) + "</h3><p>Note " + scoreText(d.from) + " → " + scoreText(d.to) + " (" + deltaText(d.delta) + ")</p>" +
+      '<p class="diff-sum">' + DIFF_GROUPS.map(function (g) {
+        return "<span><b>" + g[1] + ":</b> " + esc(groupCount(d.groups[g[0]], g[2])) + "</span>";
+      }).join("") + "</p>" + names("Neu", f.added) + names("Behoben", f.removed) + names("Erstmals geprüft", f.first) + modeNote(d) +
+      '<button type="button" class="btn secondary small" data-goto="history">Alle Änderungen ansehen</button></div>';
+  }
+  function renderChanges(d, rules) {
+    var LIMIT = 60;
+    function rows(list, kind, text) {
+      return list.map(function (x) {
+        return "<tr><td><span class='sev chg-" + kind + "'>" + text + "</span></td><td><b>" + esc(x.label) + "</b></td><td class='small mono'>" + esc(x.detail) + "</td><td>" +
+          (x.sev && x.sev !== "info" ? badge(x.sev, rules) : "") + "</td></tr>";
+      });
+    }
+    function skipped(title, list) {
+      return list.length ? "<p class='small muted'><b>" + title + ":</b> " + esc(list.slice(0, 12).map(function (x) { return x.label + (x.detail ? " (" + x.detail + ")" : ""); }).join("; ")) +
+        (list.length > 12 ? " und " + (list.length - 12) + " weitere" : "") + "</p>" : "";
+    }
+    var cats = d.cats.map(function (c) {
+      function v(x) { return x === null || x === undefined ? "nicht geprüft" : esc(x); }
+      return "<tr><td>" + esc(c.label) + "</td><td>" + v(c.from) + " → " + v(c.to) + "</td><td>" + deltaText(typeof c.from === "number" && typeof c.to === "number" ? c.to - c.from : null) + "</td></tr>";
+    }).join("");
+    var body = modeNote(d) + "<h3>Note</h3><div class='chg-note'>" + table(["Bereich", "Vorher → jetzt", "Punkte"], "<tr><td><b>Gesamt</b></td><td>" + scoreText(d.from) + " → " + scoreText(d.to) + "</td><td>" + deltaText(d.delta) + "</td></tr>" + cats) + "</div>";
+    DIFF_GROUPS.forEach(function (x) {
+      var g = d.groups[x[0]];
+      body += "<h3>" + x[1] + " <span class='muted small'>" + esc(groupCount(g, x[2])) + "</span></h3>";
+      if (!g) { body += "<p class='small muted'>Der frühere Scan stammt aus einer älteren Version der Seite. Damals wurden nur Note und Findings gespeichert.</p>"; return; }
+      var all = rows(g.added, "new-" + x[0], "Neu").concat(rows(g.changed, "mod", "Verändert"), rows(g.removed, "gone-" + x[0], x[2] === "weg" ? "Weg" : "Behoben"));
+      if (all.length) body += "<div class='chg-list'>" + table(["Status", "Was", x[0] === "hosts" ? "Adresse" : "Wo", x[0] === "hosts" ? "" : "Schwere"], all.slice(0, LIMIT).join("")) + "</div>";
+      if (all.length > LIMIT) body += "<p class='small muted'>Und " + (all.length - LIMIT) + " weitere Änderungen.</p>";
+      body += skipped("Erstmals geprüft, darum nicht als neu gezählt", g.first) + skipped("Diesmal nicht gefunden oder nicht prüfbar, darum nicht als " + x[2] + " gezählt", g.lost);
+    });
+    return section("changes", (d.total ? d.total + (d.total === 1 ? " Änderung" : " Änderungen") : "Keine Änderungen") + " seit " + fmtDate(d.since), body, true);
+  }
+  function renderHistory(r, rules, opts) {
+    var h = opts.history;
+    if (!h) return "";
+    var list = h.entries, body = "";
+    if (h.saved === false) body += '<p class="warn">Der Browser lässt das Speichern nicht zu (privates Fenster oder voller Speicher). Dieser Scan fehlt beim nächsten Vergleich.</p>';
+    if (list.length) {
+      body += table(["Scan", "Note", "Score", "Zum vorherigen", "Vergleich"], list.map(function (e, i) {
+        var before = list[i - 1], delta = before && before.grade && e.grade ? e.score - before.score : null, now = e.t === h.current;
+        return "<tr" + (now ? " class='current'" : "") + "><td>" + fmtDate(e.t) + "</td><td class='grade g-" + cls(e.grade || "na") + "'>" + esc(e.grade || "?") + "</td><td class='hist-score'>" +
+          (e.grade ? esc(e.score) + '<div class="bar"><span class="bg-' + cls(e.grade) + '" data-w="' + esc(e.score) + '"></span></div>' : "") + "</td><td>" + (before ? deltaText(delta) : "") + "</td><td>" +
+          (now ? "<span class='muted'>angezeigt</span>" : '<button type="button" class="btn secondary small" data-compare="' + esc(e.t) + '" aria-pressed="' + (e.t === h.base) + '">' + (e.t === h.base ? "Wird verglichen" : "Vergleichen") + "</button>") + "</td></tr>";
+      }).reverse().join(""));
+    }
+    if (!opts.diff) body += "<p>" + (list.some(function (e) { return e.t !== h.current; }) ? "Einen früheren Scan wählen, um die Änderungen zu sehen." :
+      "Noch kein früherer Scan zum Vergleichen. Beim nächsten Scan dieser Domain steht hier, was neu, weg oder verändert ist.") + "</p>";
+    if (h.other) body += "<p class='small muted'>" + (h.other === 1 ? "Ein weiterer Scan wurde" : esc(h.other) + " weitere Scans wurden") + " mit anderem Umfang gespeichert (mit oder ohne lokalen Befehl) und " + (h.other === 1 ? "ist" : "sind") + " hier nicht vergleichbar.</p>";
+    body += "<p class='small muted'>Der Verlauf liegt nur in diesem Browser, höchstens 12 Scans je Domain und Umfang. «Verlauf löschen» unter «Mehr» entfernt ihn.</p>";
+    return (opts.diff ? renderChanges(opts.diff, rules) : "") + section("history", "Gespeicherte Scans", body, true);
   }
 
   function renderRelated(r) {
@@ -468,6 +540,9 @@
     el.addEventListener("click", function (ev) {
       var tb = ev.target.closest(".rtab");
       if (tb && el.contains(tb)) { showTab(el, tb.getAttribute("data-tab")); return; }
+      var go = ev.target.closest("[data-goto]"), cp = ev.target.closest("[data-compare]");
+      if (go) { showTab(el, go.getAttribute("data-goto"), true); return; }
+      if (cp) { if ((el.__ecOpts || {}).onCompare) el.__ecOpts.onCompare(cp.getAttribute("data-compare")); return; }
       var b = ev.target.closest("[data-filter],[data-expand]");
       if (!b || !el.contains(b)) return;
       if (b.hasAttribute("data-expand")) {
@@ -500,7 +575,7 @@
     el.__ecOpts = opts;
     // Statt einer langen Seite: Note oben, darunter Reiter. Der gewählte Reiter bleibt beim Neuzeichnen derselben Domain stehen.
     if (el.__ecDomain !== result.meta.domain) { el.__ecDomain = result.meta.domain; el.__ecTab = "overview"; }
-    if (opts.diff && el.__ecDiff !== opts.diff) { el.__ecDiff = opts.diff; el.__ecTab = "overview"; }      // neuer Vergleich steht in der Übersicht
+    if (opts.tab) el.__ecTab = opts.tab;
     var act = actionable(result), tabs = [
       ["overview", "Übersicht", null, renderSummary(result, rules, opts) + renderLimits(result)],
       ["findings", "Findings", result.findings.length, renderFindings(result, rules, opts)],
@@ -508,6 +583,7 @@
       ["plan", "Massnahmen", act.length, renderPlan(result, rules)],
       ["mail", "DNS & E-Mail", null, renderMail(result, rules)],
       ["inventory", "Assets & Anbieter", (result.hosts || []).length, renderAssets(result, rules) + renderVendors(result) + renderLookalikes(result) + renderRelated(result) + renderTls(result)],
+      ["history", "Verlauf", opts.diff ? opts.diff.total : null, renderHistory(result, rules, opts)],
       ["method", "Methodik", null, renderMethod(result, rules)]
     ].filter(function (t) { return t[3]; });
     if (!tabs.some(function (t) { return t[0] === el.__ecTab; })) el.__ecTab = "overview";
