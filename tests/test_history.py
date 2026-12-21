@@ -104,6 +104,22 @@ def test_provider_addresses_do_not_count_as_changes():
 
 
 @needs_node
+def test_shared_hosting_ports_use_the_milder_severity():
+    """Wie im Report: Datenbank auf Shared Hosting ist «Mittel», auf einem eigenen Server «Kritisch»."""
+    panel = [21, 80, 443, 2082, 2083, 2086, 2087]
+    for shared in (False, True):
+        before, after = (scan(APEX, {"192.0.2.1": (p, [])}) for p in (panel, panel + [3306]))
+        before["ips"]["192.0.2.1"]["shared"] = after["ips"]["192.0.2.1"]["shared"] = shared
+        g = compare(before, after)["groups"]
+        assert [r["sev"] for r in g["ports"]["added"]] == ["medium"] and "3306" in g["ports"]["added"][0]["label"], shared
+        assert [r["sev"] for r in g["findings"]["added"]] == ["medium"], shared
+        back = compare(after, before)["groups"]
+        assert [r["sev"] for r in back["ports"]["removed"]] == ["medium"] and [r["sev"] for r in back["findings"]["removed"]] == ["medium"], shared
+    own = compare(scan(APEX, {"192.0.2.1": ([443], [])}), scan(APEX, {"192.0.2.1": ([443, 3306], [])}))["groups"]
+    assert [r["sev"] for r in own["ports"]["added"]] == ["critical"]
+
+
+@needs_node
 def test_old_entries_without_snapshot_and_storage_limits(sample_raw):
     out = node(r"""
 const r = engine.evaluate(input, rules), e = history.entry(r, engine);
@@ -175,6 +191,8 @@ def test_history_tab(site, monkeypatch):  # noqa: F811
         for status, needle in (("Neu", "6379"), ("Weg", "3389"), ("Neu", "neu.example.ch"), ("Weg", "CVE-2023-0001"), ("Behoben", "RDP"), ("Neu", "Redis")):
             assert any(r.startswith(status) and needle in r for r in rows), (status, needle, rows)
         assert page.locator("[data-compare]").count() == 1 and page.get_attribute("[data-compare]", "aria-pressed") == "true"
+        nav = page.evaluate("(e => [e.scrollWidth, e.clientWidth])(document.querySelector('.rtabs'))")
+        assert nav[0] <= nav[1], nav                     # alle Reiter passen auf dem Desktop nebeneinander
         page.screenshot(path=str(web.SHOTS / "12-verlauf-reiter.png"), full_page=True)
 
         # Markieren ändert die Note: der Verlauf führt sie nach, der gewählte Reiter bleibt stehen

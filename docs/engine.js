@@ -49,6 +49,15 @@
     var it = this.items[fid];
     if (!it.assets.some(function (a) { return a.asset === asset; })) it.assets.push({ asset: asset, evidence: evidence });
   };
+  // Mildere Einstufung und eigene Texte für Dienste auf Shared Hosting
+  Collector.prototype.soften = function (fid, severity) {
+    var f = this.items[fid], sla = this.rules.sla || {}, dflt = (sla["default"] || {})[severity];
+    var text = (this.rules.hosting.texts || {})[f.group] || {};
+    f.severity = severity;
+    f.description = text.description || f.description;
+    f.recommendation = text.recommendation || f.recommendation;
+    f.sla_days = lookup(sla.map, "port:" + f.group, dflt === undefined ? null : dflt);
+  };
   Collector.prototype.findings = function () {
     var order = {};
     this.rules.severity_order.forEach(function (s, i) { order[s] = i; });
@@ -214,8 +223,29 @@
     return { ipHosts: ipHosts, active: active, ips: ips, third: third };
   }
 
+  // Hosting-Panel (cPanel), erkannt an mehreren seiner Ports. Liefert den Namen oder "".
+  function hostingPanel(ports, rules) {
+    var h = rules.hosting || {}, own = {};
+    (ports || []).forEach(function (p) { own[parseInt(p, 10)] = true; });
+    var hits = (h.panel_ports || []).filter(function (p) { return own[p]; }).length;
+    return hits > 0 && hits >= h.panel_min ? h.panel : "";
+  }
+  // Adressen auf Shared Hosting: Panel-Ports oder viele fremde Domains auf derselben IP. Manuell ergänzte und aktiv
+  // geprüfte Adressen gelten als eigene Server, ausser beide Merkmale treffen zu.
+  function hostingIps(result, rules) {
+    var ctx = ipContext(result), out = {};
+    sortedKeys(ctx.ips).forEach(function (ip) {
+      var rec = ctx.ips[ip], act = ctx.active[ip];
+      if (rec.cdn) return;
+      var panel = hostingPanel((rec.ports || []).concat((act || []).map(function (s) { return s.port; })), rules);
+      if ((panel && rec.shared) || ((panel || rec.shared) && !rec.manual && !act)) out[ip] = "Shared Hosting" + (panel ? " (" + panel + ")" : "");
+    });
+    return out;
+  }
+
   function evalIps(result, c) {
     var rules = c.rules, ctx = ipContext(result);
+    var hosting = hostingIps(result, rules), hostingPorts = (rules.hosting || {}).ports || {}, soft = {}, hard = {};
     var ipHosts = ctx.ipHosts, active = ctx.active, ips = ctx.ips, cves = result.cves || {};
     sortedKeys(ips).forEach(function (ip) {
       var rec = ips[ip];
@@ -237,9 +267,26 @@
         return pr && !(pr.severity === "info" && (pr.group === "web" || pr.group === "mail"));
       });
       var vulns = rec.vulns || [];
+      function addPort(port) {
+        var ev = "Port " + port + "/tcp";
+        if (products[port]) ev += "; Dienst: " + products[port];
+        ev += hostTxt;
+        if (hosting[ip] && hostingPorts[String(port)]) { ev += "; vermutlich " + hosting[ip]; soft[port] = true; }
+        else hard[port] = true;
+        if (sources[port]) ev += sources[port] === "nmap" ? " [nmap]" : " [aktiv bestätigt]";
+        c.add("port_" + port, ip, ev);
+      }
       if (ctx.third[ip]) {
         var parts = [], alarm = [];
         var crit = relevant.filter(function (port) { return rules.ports[String(port)].severity === "critical"; });
+        // Offene Datenbank auf Shared Hosting: eigenes, milderes Finding statt Alarmzeichen
+        if (hosting[ip]) {
+          crit.filter(function (port) { return hostingPorts[String(port)]; }).forEach(function (port) {
+            addPort(port);
+            crit = crit.filter(function (p) { return p !== port; });
+            relevant = relevant.filter(function (p) { return p !== port; });
+          });
+        }
         if (crit.length) alarm.push("kritische Ports: " + crit.join(", "));
         if ((rec.tags || []).some(function (t) { return rules.tags[t] === "host_compromised"; })) alarm.push("Hinweis auf Kompromittierung");
         if (rec.blocklisted) alarm.push("auf Bedrohungsliste");
@@ -251,13 +298,7 @@
         else if (parts.length) c.add("shared_infra", ip, parts.join("; ") + hostTxt);
         return;
       }
-      relevant.forEach(function (port) {
-        var ev = "Port " + port + "/tcp";
-        if (products[port]) ev += "; Dienst: " + products[port];
-        ev += hostTxt;
-        if (sources[port]) ev += sources[port] === "nmap" ? " [nmap]" : " [aktiv bestätigt]";
-        c.add("port_" + port, ip, ev);
-      });
+      relevant.forEach(addPort);
       (rec.tags || []).forEach(function (tag) {
         var fid = rules.tags[tag];
         if (fid) c.add(fid, ip, "Shodan-Tag: " + tag + hostTxt);
@@ -284,6 +325,8 @@
         c.add(fid, ip, lst.length + " CVE(s): " + shown + more + hostTxt);
       });
     });
+    // Milder bewertet wird nur, wenn alle betroffenen Adressen Shared Hosting sind
+    Object.keys(soft).forEach(function (port) { if (!hard[port]) c.soften("port_" + port, hostingPorts[port]); });
   }
 
   // ------------------------------------------------------------- TLS
@@ -539,6 +582,7 @@
       if (t && t.status && (!known || !known.length || f.assets.every(function (a) { return known.indexOf(a.asset) >= 0; }))) { f.triage = t.status; f.note = t.note || ""; }
     });
     result.findings = findings;
+    result.hosting = hostingIps(result, rules);
     result.score = computeScore(findings, result, rules);
     prioritize(findings, result, rules);
     planGains(findings, result, rules);
@@ -651,5 +695,5 @@
 
   return { evaluate: evaluate, computeScore: computeScore, gradeFor: gradeFor, cookieIssues: cookieIssues,
            isIntercepted: isIntercepted, issuerMatches: issuerMatches, interceptedHosts: interceptedHosts,
-           ipContext: ipContext, findingKeys: findingKeys, diff: diff };
+           ipContext: ipContext, hostingPanel: hostingPanel, hostingIps: hostingIps, findingKeys: findingKeys, diff: diff };
 });

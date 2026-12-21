@@ -99,6 +99,7 @@ nmap scannt ausschliesslich Ziele aus der Scope-Datei (max. 1024 Adressen, `-sV 
 - Nicht verifizierte Findings (vermutete Schwachstellen, möglicher Subdomain-Takeover, Blocklisten-Eintrag) lösen diese Obergrenzen nicht aus. Ausnahme: eine mögliche KEV-Schwachstelle begrenzt die Note auf C, bis sie geprüft und markiert ist.
 - Ausfälle sind keine Entwarnung: Schlägt mehr als ein Fünftel der IP-Abfragen fehl oder sind SPF und DMARC nicht abfragbar, gilt die Kategorie als nicht geprüft. Im Vergleich mit einem früheren Lauf heissen verschwundene Findings dann «nicht prüfbar» statt «behoben».
 - Geteilte Adressen und Adressen von SaaS-Anbietern werden nicht angelastet. Kritische Ports, Kompromittierungs-Hinweise oder KEV-Schwachstellen dort erscheinen als «Zuordnung unbestätigt» (hoch, ohne Obergrenze). Systeme bei AWS, Azure und anderen IaaS-Anbietern zählen als eigene Systeme.
+- Shared Hosting: Sind auf einer Adresse mindestens zwei cPanel-Ports offen (2082, 2083, 2086, 2087, 2095, 2096) oder liegen dort mehr als drei fremde Domains, zählen offene Datenbanken (MySQL, PostgreSQL) nur als «Mittel» und ohne Obergrenze. Bei cPanel gilt das auch für FTP. Zuständig ist dort der Hoster. Ein eigener Server mit cPanel zählt wieder voll, wenn seine IP unter «Weitere Hosts oder IPs» (Kommandozeile: `--extra-ips`) eingetragen ist und dort nicht mehr als drei fremde Domains liegen.
 - Fristen hängen vom Finding ab: offene OT- und Fernzugriffsdienste 2 Tage, KEV 15 Tage, ablaufendes Zertifikat 14 Tage, sonst nach Schweregrad.
 - IPs von CDNs, geteilte Hosting-IPs und IPs von SaaS-Anbietern werden aufgeführt, aber nicht dem geprüften Unternehmen angelastet.
 - DNS-Fehler gelten nicht als «Record fehlt», die Prüfung ist dann «nicht prüfbar».
@@ -110,6 +111,7 @@ Alle Regeln, Texte, Gewichte und Zuordnungen stehen in [docs/rules.json](docs/ru
 Diese Funktionen sind den kommerziellen Rating-Plattformen nachgebildet:
 
 - **Massnahmen-Planer:** Jede Massnahme zeigt, um wie viele Punkte der Score steigt, wenn sie umgesetzt ist.
+- **Offene Ports je Server:** alle bekannten offenen Ports mit Dienst, Erklärung in einfachen Worten und Einschätzung der Gefahr, auch wenn sie nicht in die Note einfliessen.
 - **Priorität nach Asset-Wert:** P1 bis P6 aus Schweregrad und Wert des betroffenen Systems (aus dem Hostnamen abgeleitet), mit Matrix.
 - **Ransomware-Anfälligkeit:** Zahl von 0 bis 1 aus sichtbaren Einfallstoren. Offene Heuristik mit festen Gewichten in `rules.json`, keine Prognose.
 - **Scan-Verlauf (Web):** Der Reiter «Verlauf» zeigt je Domain, was seit einem früheren Scan neu, weg oder verändert ist (Note, Findings, Ports, Subdomains, CVEs). Gespeichert wird nur im Browser.

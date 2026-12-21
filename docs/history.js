@@ -61,7 +61,7 @@
 
   // ------------------------------------------------------------ Schnappschuss
   function snapshot(result, engine) {
-    var ctx = engine.ipContext(result), src = (result.meta && result.meta.sources) || {}, cves = result.cves || {};
+    var hosting = result.hosting || {}, soft = {}, ctx = engine.ipContext(result), src = (result.meta && result.meta.sources) || {}, cves = result.cves || {};
     var hosts = {}, ips = {}, vulns = {}, cats = {}, sev = {}, common = false;
     (result.hosts || []).forEach(function (h) {
       var s = (h.sources || []).map(function (x) { return SRC[x] || ""; }).join("");
@@ -72,7 +72,8 @@
     });
     Object.keys(ctx.ips).forEach(function (ip) {
       var rec = ctx.ips[ip], ports = {};
-      if (rec.cdn || ctx.third[ip] || rec.source === "Fehler") { ips[ip] = 0; return; }      // 0: gesehen, aber nicht bewertet
+      if (rec.cdn || (ctx.third[ip] && !hosting[ip]) || rec.source === "Fehler") { ips[ip] = 0; return; }      // 0: gesehen, aber nicht verglichen
+      if (hosting[ip]) soft[ip] = 1;                 // Shared Hosting: Ports zählen milder, wie im Report
       (rec.ports || []).forEach(function (p) { ports[parseInt(p, 10)] = true; });
       (Array.isArray(ctx.active[ip]) ? ctx.active[ip] : []).forEach(function (s) { ports[parseInt(s.port, 10)] = true; });
       ips[ip] = Object.keys(ports).map(Number).filter(function (p) { return p > 0; }).sort(function (a, b) { return a - b; });
@@ -90,7 +91,7 @@
     Object.keys(sc).forEach(function (k) { cats[k] = sc[k].score; });
     (result.findings || []).forEach(function (f) { if (f.severity !== "info") sev[f.id] = f.severity; });
     var dns = src["DNS-over-HTTPS"];
-    return { hosts: hosts, ips: ips, cves: vulns, cats: cats, sev: sev,
+    return { hosts: hosts, ips: ips, soft: soft, cves: vulns, cats: cats, sev: sev,
              // Was dieser Scan überhaupt finden konnte: DNS ohne Fehler, beide Zertifikats-Logs, gängige Namen, keine Kürzung
              scan: { dns: dns === undefined || ok(dns) ? 1 : 0, ct: ok(src["crt.sh"]) && ok(src.certspotter) ? 1 : 0, common: common ? 1 : 0,
                      cut: ((result.meta && result.meta.notes) || []).some(function (n) { return /wegen des Limits/.test(n); }) ? 1 : 0 } };
@@ -120,8 +121,8 @@
   function diffPorts(p, n, rules) {
     var g = group();
     function row(ip, port, snap) {
-      var r = (rules.ports || {})[String(port)];
-      return { label: port + (r ? " " + r.service : ""), detail: ipText(ip, snap), sev: r ? r.severity : "info" };
+      var r = (rules.ports || {})[String(port)], mild = (snap.soft || {})[ip] && ((rules.hosting || {}).ports || {})[String(port)];
+      return { label: port + (r ? " " + r.service : ""), detail: ipText(ip, snap), sev: mild || (r ? r.severity : "info") };
     }
     Object.keys(n.ips).filter(function (ip) { return rated(ip, n); }).forEach(function (ip) {
       var before = rated(ip, p) ? p.ips[ip] : [], fair = ipCoveredBefore(ip, n, p);
@@ -183,8 +184,10 @@
       });
       return Object.keys(by).map(function (id) { return { label: by[id].label, detail: by[id].assets.join(", "), sev: by[id].sev }; });
     }
+    // Port-Findings: es zählt, ob diese Adresse geprüft wurde. Auf reinem Shared Hosting gilt die Kategorie sonst als nicht geprüft.
+    function portRated(k, snap) { var x = split(k); return x.id.indexOf("port_") === 0 && rated(x.asset, snap); }
     function checkedBefore(k) {
-      if (!p) return true;
+      if (!p || portRated(k, p)) return true;
       var x = split(k), rule = (rules.findings || {})[x.id], cat = rule ? rule.category : x.id.indexOf("port_") === 0 ? "netzwerk" : null;
       if (cat && has(p.cats, cat) && p.cats[cat] === null) return false;
       if (has(n.ips, x.asset)) return has(p.ips, x.asset) || ipCoveredBefore(x.asset, n, p);
@@ -192,8 +195,8 @@
     }
     g.added = rows(d.keys.added.filter(checkedBefore), now, n.sev);
     g.first = rows(d.keys.added.filter(function (k) { return !checkedBefore(k); }), now, n.sev);
-    g.removed = rows(d.keys.resolved, old, p && p.sev);
-    g.lost = rows(d.keys.unknown, old, p && p.sev);
+    g.removed = rows(d.keys.resolved.concat(d.keys.unknown.filter(function (k) { return portRated(k, n); })), old, p && p.sev);
+    g.lost = rows(d.keys.unknown.filter(function (k) { return !portRated(k, n); }), old, p && p.sev);
     if (p) {
       var ids = {};
       Object.keys(now).forEach(function (k) { if (has(old, k)) ids[split(k).id] = k; });

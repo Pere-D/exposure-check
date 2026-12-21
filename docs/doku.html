@@ -73,6 +73,7 @@
     <li>Nicht verifizierte Findings lösen keine Obergrenze aus. Ausnahme: eine mögliche aktiv ausgenutzte Schwachstelle (KEV) begrenzt die Note auf C, bis sie geprüft und markiert ist.</li>
     <li>Ausfälle sind keine Entwarnung. Antwortet eine Quelle nicht, gilt die Kategorie als nicht geprüft.</li>
     <li>Adressen von CDNs, Shared Hosting und SaaS-Anbietern werden dem Unternehmen nicht angelastet. Alarmzeichen dort erscheinen als «Zuordnung unbestätigt».</li>
+    <li>Shared Hosting erkennt die Seite an den Ports von cPanel oder an mehr als drei fremden Domains auf derselben Adresse. Eine offene Datenbank (MySQL, PostgreSQL) zählt dort nur als «Mittel» und begrenzt die Note nicht, denn zuständig ist der Hoster. Bei cPanel gilt das auch für FTP. Betreibst du den Server mit cPanel selbst, trage seine IP unter «Weitere Hosts oder IPs» ein, dann zählt alles voll.</li>
   </ul>
   <p>Alle Regeln, Texte und Gewichte stehen offen in <a href="https://github.com/Pere-D/exposure-check/blob/main/docs/rules.json">rules.json</a>.</p>
 
@@ -87,6 +88,7 @@
 
   <h2 id="report">Report und Exporte</h2>
   <ul>
+    <li><b>Offene Ports:</b> Je Server stehen alle bekannten offenen Ports, mit Dienst, Erklärung und Einschätzung, ob das gefährlich ist. Aufgeführt sind auch Ports, die nicht in die Note einfliessen, und unbekannte Ports.</li>
     <li><b>Markieren:</b> Jedes Finding lässt sich als akzeptiertes Risiko oder Fehlalarm markieren. Es zählt dann nicht mehr für die Note.</li>
     <li><b>Verlauf:</b> Die Seite merkt sich die letzten Scans jeder Domain im Browser. Der Reiter «Verlauf» zeigt, was seit dem letzten oder einem gewählten früheren Scan neu, weg oder verändert ist: Note, Findings, offene Ports, Subdomains und CVEs. Was in einem der beiden Scans nicht prüfbar war, wird separat aufgeführt und nicht als Änderung gezählt. Verglichen werden nur Scans mit gleichem Umfang, also mit oder ohne lokalen Befehl. «Verlauf löschen» entfernt alles.</li>
     <li><b>Massnahmenplan:</b> Findings nach Priorität mit Aufwand, Frist und Bezug zu IKT-Minimalstandard, NIST CSF 2.0, ISO/IEC 27001 und, bei OT und Fernzugriff, IEC 62443-3-3.</li>

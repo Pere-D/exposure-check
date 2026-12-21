@@ -227,7 +227,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
 }
 .rtabs::-webkit-scrollbar { display: none; }
 .rtab {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; appearance: none; border: 0; border-radius: 10px; padding: 9px 16px; cursor: pointer;
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; appearance: none; border: 0; border-radius: 10px; padding: 9px 11px; cursor: pointer;
   background: transparent; color: var(--muted); font: 600 14px var(--display); letter-spacing: .03em; transition: color .15s, background .15s, box-shadow .2s;
 }
 .rtab:hover { color: var(--ink); background: rgba(255, 255, 255, .05); }
@@ -309,6 +309,8 @@ td.wrap { overflow-wrap: anywhere; max-width: 620px; }
 tr.cdn td { color: var(--muted); }
 .port { display: inline-block; font: 500 12px/1 var(--mono); padding: 4px 6px; margin: 1px 0; color: var(--muted); border: 1px solid var(--line-hi); background: var(--well); }
 .p-critical { color: var(--crit); border-color: currentColor; } .p-high { color: var(--high); border-color: currentColor; }
+.srv { margin-top: 22px; } .srv h3 { margin-bottom: 2px; } .srv table { table-layout: fixed; }
+.srv th:first-child { width: 72px; } .srv th:last-child { width: 38%; } .srv td { vertical-align: top; overflow-wrap: anywhere; } .srv .sev { margin-bottom: 4px; }
 .p-medium { color: var(--med); border-color: currentColor; } .p-low { color: var(--low); border-color: currentColor; }
 
 .hidden { display: none !important; }
@@ -374,6 +376,8 @@ tr.current td { background: rgba(62, 230, 210, .07); }
   .hero-left { display: flex; flex-direction: column; align-items: center; }
 }
 @media (max-width: 600px) {
+  .srv thead { display: none; } .srv table, .srv tbody { display: block; } .srv tr { display: grid; grid-template-columns: 72px 1fr; }
+  .srv td { width: auto; } .srv td:first-child { overflow-wrap: normal; } .srv td:last-child { grid-column: 2; border-top: 0; padding-top: 0; } .srv td:not(:last-child) { border-bottom: 0; }
   .links { margin-left: 0; flex-basis: 100%; }
   .search .btn { flex: 1 1 100%; }
   .cmd pre { padding: 52px 14px 14px; }

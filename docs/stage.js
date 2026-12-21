@@ -908,7 +908,8 @@
     // ------------------------------------------------------------- Schnittstelle
     function worst(rec) {
       var s = 0, port = null, ports = (st.rules && st.rules.ports) || {};
-      (rec.ports || []).forEach(function (p) { var pr = ports[String(p)], v = pr ? SEV.indexOf(pr.severity) : -1; if (v > s) { s = v; port = p; } });
+      var soft = st.rules && !rec.manual && root.ECEngine && root.ECEngine.hostingPanel(rec.ports, st.rules) ? st.rules.hosting.ports : {};     // Shared Hosting: milder
+      (rec.ports || []).forEach(function (p) { var pr = ports[String(p)], v = pr ? SEV.indexOf(soft[String(p)] || pr.severity) : -1; if (v > s) { s = v; port = p; } });
       if ((rec.vulns || []).length) s = Math.max(s, 2);
       return { sev: SEV[Math.max(0, s)], port: s >= 3 ? port : null };
     }
