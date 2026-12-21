@@ -267,7 +267,7 @@ def test_report_html(sample_raw, rules, tmp_path):
     r["meta"]["notes"].append("</script><script>alert(1)</script>")
     html = build_html(r, rules)
     assert "alert(1)" in html and "</script><script>alert" not in html
-    assert html.count("<script") == 4 and html.count("</script>") == 4
+    assert html.count("<script") == 5 and html.count("</script>") == 5
     assert "default-src 'none'" in html
     paths = write_reports(r, rules, str(tmp_path), "rep")
     assert json.loads(open(paths["json"], encoding="utf-8").read())["meta"]["domain"] == "example.ch"

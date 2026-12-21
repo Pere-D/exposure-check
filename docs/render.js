@@ -113,8 +113,9 @@
   }
 
   // ------------------------------------------------------------ Kopf und Management-Zusammenfassung
-  function renderHeader(r, rules, opts) {
-    var m = r.meta, s = r.score, cov = s.coverage || {};
+  // Einordnung der Note: vorläufig, begrenzt, SSL-Inspection, markierte Findings
+  function gradeNotes(r) {
+    var s = r.score, cov = s.coverage || {};
     var notes = "";
     if (s.preliminary) {
       notes += '<p class="warn"><b>Vorläufige Note:</b> ' + esc(cov.checked) + " von " + esc(cov.total) + " Kategorien geprüft" +
@@ -132,6 +133,10 @@
         " Hosts). Diese TLS-Werte zeigen den Proxy und werden nicht bewertet. Collector ausserhalb des Firmennetzes ohne VPN erneut ausführen, z. B. über einen Handy-Hotspot.</p>";
     }
     if (s.triaged) notes += '<p class="muted small">' + esc(s.triaged) + (s.triaged === 1 ? " Finding" : " Findings") + " als akzeptiert oder Fehlalarm markiert und nicht bewertet.</p>";
+    return notes;
+  }
+  function renderHeader(r, rules, opts) {
+    var m = r.meta, s = r.score, notes = gradeNotes(r);
     var counts = rules.severity_order.map(function (sev) {
       return '<button type="button" class="count count-' + sev + '" data-filter="' + sev + '"><b>' + esc(s.counts[sev] || 0) + "</b> " + esc(rules.severity_labels[sev]) + "</button>";
     }).join("");
@@ -317,7 +322,7 @@
   }
 
   // ------------------------------------------------------------ DNS & Mail
-  function renderMail(r, rules) {
+  function mailTable(r, rules, onlyChecked) {
     var mail = r.mail;
     if (!mail) return "";
     var f = r.findings, errs = mail.errors || [];
@@ -341,12 +346,16 @@
         (r.axfr ? " <span class='muted'>(Zonentransfer: " + esc(Object.keys(r.axfr).filter(function (n) { return r.axfr[n].allowed; }).length ? "erlaubt" : "verweigert") + ")</span>" : "")),
       (mail.mx_ptr || []).length ? "<tr><td>Reverse-DNS MX</td><td>" + (worst(f, ["mx_no_ptr"], rules) ? badge(worst(f, ["mx_no_ptr"], rules), rules) : okBadge()) + "</td><td class='mono wrap'>" +
         esc(mail.mx_ptr.map(function (m) { return m.host + (m.ptr === false ? " (kein PTR)" : m.ptr ? " (PTR ok)" : " (nicht prüfbar)"); }).join(", ")) + "</td></tr>" : "",
-      hasMx ? "<tr><td>Transport (STARTTLS)</td><td>" + (Object.keys(r.smtp || {}).length ? (worst(f, ["smtp_"], rules) ? badge(worst(f, ["smtp_"], rules), rules) : okBadge()) : naBadge("lokal prüfen")) +
+      hasMx && !(onlyChecked && !Object.keys(r.smtp || {}).length) ? "<tr><td>Transport (STARTTLS)</td><td>" + (Object.keys(r.smtp || {}).length ? (worst(f, ["smtp_"], rules) ? badge(worst(f, ["smtp_"], rules), rules) : okBadge()) : naBadge("lokal prüfen")) +
         "</td><td class='mono wrap'>" + (Object.keys(r.smtp || {}).length ? esc(Object.keys(r.smtp).sort().map(function (m) {
           var x = r.smtp[m]; return m + ": " + (x.starttls ? (x.version || "STARTTLS") + (x.verified === false ? ", Zertifikat ungültig" : "") : "kein STARTTLS");
         }).join(" | ")) : "<span class='muted'>Port 25 ist im Browser nicht erreichbar. Der lokale Befehl prüft das.</span>") + "</td></tr>" : ""
     ].join("");
-    return section("mail", "DNS & E-Mail-Sicherheit", table(["Prüfung", "Status", "Detail"], rows), false);
+    return table(["Prüfung", "Status", "Detail"], rows);
+  }
+  function renderMail(r, rules) {
+    var html = mailTable(r, rules);
+    return html && section("mail", "DNS & E-Mail-Sicherheit", html, false);
   }
 
   // ------------------------------------------------------------ Assets, Hosting, Drittanbieter, ähnliche Domains
@@ -407,8 +416,9 @@
                why: soft ? why.hosting : pr ? why[pr.group] : why[other ? other.danger : "unknown"] };
     }).sort(function (a, b) { return order.indexOf(a.level) - order.indexOf(b.level) || a.port - b.port; });
   }
-  function renderPorts(r, rules, messages) {
-    var help = rules.port_help || {}, danger = help.danger || {}, active = (r.active && r.active.hosts) || {}, hosting = r.hosting || {}, hosts = hostsByIp(r);
+  // Daten für den Reiter und für das PDF: je Server die Ports, dazu Adressen ohne Ergebnis
+  function portServers(r, rules) {
+    var active = (r.active && r.active.hosts) || {}, hosting = r.hosting || {}, hosts = hostsByIp(r);
     var total = 0, none = [], failed = [], list = [];
     Object.keys(r.ips || {}).concat(Object.keys(active)).filter(function (ip, i, all) { return all.indexOf(ip) === i; }).forEach(function (ip) {
       var rec = (r.ips || {})[ip] || {}, seen = {}, products = {};
@@ -423,28 +433,35 @@
       total += ports.length;
       list.push({ ip: ip, rec: rec, rows: portRows(ports, products, hosting[ip], rules), names: hosts[ip] || rec.hostnames || [] });
     });
-    if (!list.length && !none.length && !failed.length) return { html: "", total: 0 };
     var order = rules.severity_order;
     function rank(x) { var i = order.indexOf(x.rows[0].level); return i < 0 ? order.length : i; }
     list.sort(function (a, b) { return rank(a) - rank(b) || b.rows.length - a.rows.length || (a.ip < b.ip ? -1 : 1); });
-    var body = "<p class='small muted'>Alle offenen Ports, die Shodan oder die eigene Prüfung gefunden hat, die gefährlichsten zuerst. Shodan-Daten können Tage bis Wochen alt sein.</p>" + list.map(function (x) {
-      var note = x.rec.cdn ? "CDN, gehört einem Anbieter und zählt nicht zur Note" : hosting[x.ip] ? "vermutlich " + hosting[x.ip] + ", gehört dem Hoster" :
+    list.forEach(function (x) {
+      x.note = x.rec.cdn ? "CDN, gehört einem Anbieter und zählt nicht zur Note" : hosting[x.ip] ? "vermutlich " + hosting[x.ip] + ", gehört dem Hoster" :
         x.rec.shared && !x.rec.manual ? "geteilte Adresse, gehört einem Anbieter" : "";
       var n = {};
       x.rows.forEach(function (p) { n[p.level] = (n[p.level] || 0) + 1; });
       var sum = order.filter(function (s) { return n[s] && s !== "info"; }).map(function (s) { return n[s] + " " + rules.severity_labels[s].toLowerCase(); });
       if (n.check || n.unknown) sum.push(((n.check || 0) + (n.unknown || 0)) + " abzuklären");
+      x.sum = x.rows.length + (x.rows.length === 1 ? " offener Port" : " offene Ports") + (sum.length ? ": " + sum.join(", ") : ", nichts Auffälliges");
+    });
+    return { list: list, none: none.sort(), failed: failed.sort(), total: total };
+  }
+  function portClass(level) { return level === "check" || level === "unknown" ? "na" : level === "info" ? "ok" : level; }
+  function renderPorts(r, rules, messages) {
+    var danger = (rules.port_help || {}).danger || {}, data = portServers(r, rules), list = data.list, none = data.none, failed = data.failed;
+    if (!list.length && !none.length && !failed.length) return { html: "", total: 0 };
+    var body = "<p class='small muted'>Alle offenen Ports, die Shodan oder die eigene Prüfung gefunden hat, die gefährlichsten zuerst. Shodan-Daten können Tage bis Wochen alt sein.</p>" + list.map(function (x) {
       return "<div class='srv'><h3><span class='mono'>" + esc(x.ip) + "</span> <span class='muted small'>" + esc(x.names.slice(0, 4).join(", ")) + (x.names.length > 4 ? " +" + (x.names.length - 4) : "") + "</span></h3>" +
-        "<p class='small'>" + x.rows.length + (x.rows.length === 1 ? " offener Port" : " offene Ports") + (sum.length ? ": " + esc(sum.join(", ")) : ", nichts Auffälliges") + (note ? " <span class='muted'>(" + esc(note) + ")</span>" : "") + "</p>" + messageLink(messages, x.ip) +
+        "<p class='small'>" + esc(x.sum) + (x.note ? " <span class='muted'>(" + esc(x.note) + ")</span>" : "") + "</p>" + messageLink(messages, x.ip) +
         table(["Port", "Was ist das?", "Gefährlich?"], x.rows.map(function (p) {
-          var c = p.level === "check" || p.level === "unknown" ? "na" : p.level === "info" ? "ok" : p.level;
           return "<tr><td class='mono'><b>" + esc(p.port) + "</b></td><td><b>" + esc(p.service) + "</b>" + (p.product ? " <span class='muted small'>" + esc(p.product) + "</span>" : "") + "<div class='small'>" + esc(p.what || "") +
-            "</div></td><td><span class='sev sev-" + cls(c) + "'>" + esc(danger[p.level] || p.level) + "</span><div class='small'>" + esc(p.why || "") + "</div></td></tr>";
+            "</div></td><td><span class='sev sev-" + cls(portClass(p.level)) + "'>" + esc(danger[p.level] || p.level) + "</span><div class='small'>" + esc(p.why || "") + "</div></td></tr>";
         }).join("")) + "</div>";
     }).join("");
-    if (none.length) body += "<p class='small muted'><b>Keine offenen Ports bekannt:</b> " + esc(none.sort().join(", ")) + "</p>";
-    if (failed.length) body += "<p class='small muted'><b>Abfrage fehlgeschlagen:</b> " + esc(failed.sort().join(", ")) + "</p>";
-    return { html: section("ports", "Offene Ports (" + total + ")", body, true), total: total };
+    if (none.length) body += "<p class='small muted'><b>Keine offenen Ports bekannt:</b> " + esc(none.join(", ")) + "</p>";
+    if (failed.length) body += "<p class='small muted'><b>Abfrage fehlgeschlagen:</b> " + esc(failed.join(", ")) + "</p>";
+    return { html: section("ports", "Offene Ports (" + data.total + ")", body, true), total: data.total };
   }
 
   // ------------------------------------------------------------ Schwachstellen je Server: worum geht es, wie ernst ist es
@@ -470,18 +487,11 @@
       cvss === null && epss === null ? "unknown" : cvss >= help.first_cvss || epss >= help.first_epss ? "first" : cvss >= help.check_cvss ? "check" : "low";
     return { id: id, sw: sw, level: level, cvss: cvss, epss: epss, text: text, ransomware: x.ransomware, fixed: fixed, title: effect ? effect[1] : (help.cwe || {})[x.cwe] || help.other };
   }
-  function renderCves(r, rules, messages) {
-    var help = rules.cve_help, cves = r.cves || {}, hosting = r.hosting || {}, all = {}, SHOW = 12;
-    if (!help) return { html: "", total: 0 };
+  // Daten für den Reiter und für das PDF: je Server die CVEs mit Einschätzung, die dringendsten zuerst
+  function cveServers(r, rules) {
+    var help = rules.cve_help, cves = r.cves || {}, hosting = r.hosting || {}, all = {};
+    if (!help) return { list: [], total: 0 };
     var order = ["kev", "first", "check", "low", "unknown", "fixed", "client", "disputed"];
-    function row(x) {
-      var l = help.levels[x.level], pct = x.epss === null ? "" : x.epss < 0.01 ? "unter 1 %" : Math.round(x.epss * 100) + " %";
-      var link = /^CVE-\d+-\d+$/.test(x.id) ? "<a href='https://www.cve.org/CVERecord?id=" + x.id + "' target='_blank' rel='noopener'>" + x.id + "</a>" : esc(x.id);
-      return "<tr><td class='mono small'>" + link + "</td><td><b>" + esc(x.title) + "</b>" + (x.sw ? " <span class='muted small'>" + esc(x.sw.name + " " + x.sw.version) + "</span>" : "") +
-        (x.text ? "<div class='small muted' lang='en'>" + esc(x.text) + (x.text.length >= 300 ? " …" : "") + "</div>" : "") + "</td><td><span class='sev sev-" + cls(l.sev) + "'>" + esc(l.label) + "</span><div class='small'>" +
-        esc(l.why + (x.fixed ? " " + x.fixed + "." : "") + (x.level === "kev" && x.ransomware ? " Auch durch Ransomware-Gruppen." : "")) + "</div><div class='small muted'>" +
-        esc([x.cvss !== null ? "Schwere " + x.cvss.toFixed(1) + " von 10" : "", pct ? "Angriff in 30 Tagen: " + pct : ""].filter(Boolean).join(" · ")) + "</div></td></tr>";
-    }
     var hosts = hostsByIp(r), list = [];
     Object.keys(r.ips || {}).forEach(function (ip) {
       var rec = r.ips[ip], sw = softwareOf(rec.cpes, help);
@@ -491,22 +501,41 @@
       });
       list.push({ ip: ip, rec: rec, rows: rows, names: hosts[ip] || rec.hostnames || [] });
     });
-    if (!list.length) return { html: "", total: 0 };
     list.sort(function (a, b) { return order.indexOf(a.rows[0].level) - order.indexOf(b.rows[0].level) || b.rows.length - a.rows.length || (a.ip < b.ip ? -1 : 1); });
-    var head = ["CVE", "Worum geht es?", "Wie ernst?"], total = Object.keys(all).length;
-    var body = "<p class='small muted'>Shodan leitet diese Liste nur aus der erkannten Software-Version ab. Bestätigt ist keine der Schwachstellen. Die dringendsten stehen zuoberst.</p>" + list.map(function (x) {
+    list.forEach(function (x) {
       var n = {}, seen = {};
       x.rows.forEach(function (c) { n[c.level] = (n[c.level] || 0) + 1; if (c.sw) seen[c.sw.name] = c.sw; });
-      var note = hosting[x.ip] ? "vermutlich " + hosting[x.ip] + ", Updates macht der Hoster" : x.rec.shared && !x.rec.manual ? "geteilte Adresse, Updates macht der Anbieter" : "";
-      var hints = (help.backports || []).filter(function (b) { return seen[b[0]] && sameVersion(seen[b[0]].version, b[1]); }).map(function (b) {
-        return "<p class='reco small'><b>" + esc(b[0] + " " + b[1]) + "</b> ist auch die Version von " + esc(b[2]) + ". Dort werden Lücken geschlossen, ohne dass sich die Versionsnummer ändert. Ein Teil der Liste kann also längst behoben sein. Beim Betreiber nachfragen, ob Updates automatisch eingespielt werden.</p>";
-      }).join("");
+      x.note = hosting[x.ip] ? "vermutlich " + hosting[x.ip] + ", Updates macht der Hoster" : x.rec.shared && !x.rec.manual ? "geteilte Adresse, Updates macht der Anbieter" : "";
+      x.sum = x.rows.length + (x.rows.length === 1 ? " mögliche Schwachstelle: " : " mögliche Schwachstellen: ") +
+        order.filter(function (l) { return n[l]; }).map(function (l) { return n[l] + " " + help.levels[l].label.charAt(0).toLowerCase() + help.levels[l].label.slice(1); }).join(", ");
+      x.backports = (help.backports || []).filter(function (b) { return seen[b[0]] && sameVersion(seen[b[0]].version, b[1]); });
+    });
+    return { list: list, total: Object.keys(all).length };
+  }
+  function cveWhy(x, level) { return level.why + (x.fixed ? " " + x.fixed + "." : "") + (x.level === "kev" && x.ransomware ? " Auch durch Ransomware-Gruppen." : ""); }
+  function cveNumbers(x) {
+    var pct = x.epss === null ? "" : x.epss < 0.01 ? "unter 1 %" : Math.round(x.epss * 100) + " %";
+    return [x.cvss !== null ? "Schwere " + x.cvss.toFixed(1) + " von 10" : "", pct ? "Angriff in 30 Tagen: " + pct : ""].filter(Boolean).join(" · ");
+  }
+  function backportHint(b) {
+    return "<p class='reco small'><b>" + esc(b[0] + " " + b[1]) + "</b> ist auch die Version von " + esc(b[2]) + ". Dort werden Lücken geschlossen, ohne dass sich die Versionsnummer ändert. Ein Teil der Liste kann also längst behoben sein. Beim Betreiber nachfragen, ob Updates automatisch eingespielt werden.</p>";
+  }
+  function renderCves(r, rules, messages) {
+    var help = rules.cve_help, data = cveServers(r, rules), SHOW = 12, head = ["CVE", "Worum geht es?", "Wie ernst?"];
+    if (!data.list.length) return { html: "", total: 0 };
+    function row(x) {
+      var l = help.levels[x.level];
+      var link = /^CVE-\d+-\d+$/.test(x.id) ? "<a href='https://www.cve.org/CVERecord?id=" + x.id + "' target='_blank' rel='noopener'>" + x.id + "</a>" : esc(x.id);
+      return "<tr><td class='mono small'>" + link + "</td><td><b>" + esc(x.title) + "</b>" + (x.sw ? " <span class='muted small'>" + esc(x.sw.name + " " + x.sw.version) + "</span>" : "") +
+        (x.text ? "<div class='small muted' lang='en'>" + esc(x.text) + (x.text.length >= 300 ? " …" : "") + "</div>" : "") + "</td><td><span class='sev sev-" + cls(l.sev) + "'>" + esc(l.label) + "</span><div class='small'>" +
+        esc(cveWhy(x, l)) + "</div><div class='small muted'>" + esc(cveNumbers(x)) + "</div></td></tr>";
+    }
+    var body = "<p class='small muted'>Shodan leitet diese Liste nur aus der erkannten Software-Version ab. Bestätigt ist keine der Schwachstellen. Die dringendsten stehen zuoberst.</p>" + data.list.map(function (x) {
       return "<div class='srv cve'><h3><span class='mono'>" + esc(x.ip) + "</span> <span class='muted small'>" + esc(x.names.slice(0, 4).join(", ")) + (x.names.length > 4 ? " +" + (x.names.length - 4) : "") + "</span></h3>" +
-        "<p class='small'>" + x.rows.length + (x.rows.length === 1 ? " mögliche Schwachstelle: " : " mögliche Schwachstellen: ") + esc(order.filter(function (l) { return n[l]; }).map(function (l) { return n[l] + " " + help.levels[l].label.charAt(0).toLowerCase() + help.levels[l].label.slice(1); }).join(", ")) +
-        (note ? " <span class='muted'>(" + esc(note) + ")</span>" : "") + "</p>" + messageLink(messages, x.ip) + hints + table(head, x.rows.slice(0, SHOW).map(row).join("")) +
+        "<p class='small'>" + esc(x.sum) + (x.note ? " <span class='muted'>(" + esc(x.note) + ")</span>" : "") + "</p>" + messageLink(messages, x.ip) + x.backports.map(backportHint).join("") + table(head, x.rows.slice(0, SHOW).map(row).join("")) +
         (x.rows.length > SHOW ? "<details class='more-rows'><summary>" + (x.rows.length - SHOW) + " weitere anzeigen</summary>" + table(head, x.rows.slice(SHOW).map(row).join("")) + "</details>" : "") + "</div>";
     }).join("");
-    return { html: section("cves", "Mögliche Schwachstellen (" + total + ")", body, true), total: total };
+    return { html: section("cves", "Mögliche Schwachstellen (" + data.total + ")", body, true), total: data.total };
   }
 
   // ------------------------------------------------------------ Nachricht an den Hoster: Fragen je Server, fertig zum Kopieren
@@ -636,7 +665,7 @@
   }
 
   // ------------------------------------------------------------ TLS & Web
-  function renderTls(r) {
+  function tlsTables(r) {
     var tls = r.tls || {}, web = r.web || {}, proxied = {};
     r.findings.forEach(function (f) { if (f.id === "tls_interception") f.assets.forEach(function (a) { proxied[a.asset] = true; }); });
     var hosts = Object.keys(tls).sort();
@@ -670,7 +699,11 @@
     }).join("");
     var body = (rows ? "<h3>TLS</h3>" + table(["Host", "Protokoll", "Zertifikat", "Aussteller", "Gültig noch", "Schlüssel", "TLS 1.0", "TLS 1.1", "TLS 1.3"], rows) : "") +
       (webRows ? "<h3>HTTP</h3>" + table(["Host", "HTTPS", "HTTP→HTTPS", "HSTS", "CSP", "XFO", "XCTO", "Referrer", "Server"], webRows) : "");
-    return section("tlsweb", "TLS & Web", body, false);
+    return body;
+  }
+  function renderTls(r) {
+    var html = tlsTables(r);
+    return html && section("tlsweb", "TLS & Web", html, false);
   }
 
   function renderMethod(r, rules) {
@@ -874,5 +907,10 @@
     return out.join("\n");
   }
 
-  root.ECRender = { render: render, esc: esc, icon: icon, toCsv: toCsv, toMarkdown: toMarkdown, toQuestionnaire: toQuestionnaire, csvCell: csvCell, fmtDate: fmtDate, GRADE_COLORS: GRADE_COLORS };
+  // Bausteine für das PDF (pdf.js)
+  var parts = { cls: cls, gradeNotes: gradeNotes, table: table, badge: badge, actionable: actionable, byPriority: byPriority, refsText: refsText, effortLabel: effortLabel, slaLabel: slaLabel,
+    portServers: portServers, portClass: portClass, cveServers: cveServers, cveWhy: cveWhy, cveNumbers: cveNumbers, backportHint: backportHint, mailTable: mailTable, tlsTables: tlsTables,
+    groupCount: groupCount, DIFF_GROUPS: DIFF_GROUPS, MODE_LABELS: MODE_LABELS, TRIAGE_LABELS: TRIAGE_LABELS };
+
+  root.ECRender = { render: render, parts: parts, esc: esc, icon: icon, toCsv: toCsv, toMarkdown: toMarkdown, toQuestionnaire: toQuestionnaire, csvCell: csvCell, fmtDate: fmtDate, GRADE_COLORS: GRADE_COLORS };
 })(typeof self !== "undefined" ? self : this);
