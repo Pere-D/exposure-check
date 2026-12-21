@@ -610,6 +610,26 @@
     "eol-os": "eol_product",
     "ics": "ics_device"
   },
+  "hosting": {
+    "panel": "cPanel",
+    "panel_ports": [2082, 2083, 2086, 2087, 2095, 2096],
+    "panel_min": 2,
+    "ports": {
+      "21": "medium",
+      "3306": "medium",
+      "5432": "medium"
+    },
+    "texts": {
+      "database": {
+        "description": "Der Datenbankdienst läuft vermutlich auf einem Shared-Hosting-Server, auf dem auch Websites anderer Kunden liegen. Das ist bei Hostern verbreitet. Meist lässt die Datenbank nur freigegebene Adressen zu, von aussen ist das aber nicht erkennbar.",
+        "recommendation": "Zuständig für den Port ist der Hoster: nachfragen, ob sich der Zugriff von aussen sperren lässt. Selbst prüfen: Im Hosting-Panel dürfen beim Fernzugriff auf die Datenbank keine Platzhalter wie «%» freigegeben sein (bei cPanel unter «Remote MySQL»), nur einzelne, wirklich benötigte Adressen."
+      },
+      "file_sharing": {
+        "description": "Der FTP-Dienst läuft vermutlich auf einem Shared-Hosting-Server und gehört dort zum üblichen Angebot. Ohne Verschlüsselung werden Zugangsdaten im Klartext übertragen.",
+        "recommendation": "Zuständig für den Port ist der Hoster. Selbst umsetzen: Dateien nur über SFTP oder FTPS übertragen, nicht benötigte FTP-Konten löschen und starke Passwörter setzen."
+      }
+    }
+  },
   "findings": {
     "host_compromised": {
       "severity": "critical",

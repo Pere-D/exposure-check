@@ -263,7 +263,7 @@
         "</td><td class='small'>" + esc((h.sources || []).join(", ")) + "</td></tr>";
     }).join("");
     var cves = r.cves || {}, active = (r.active && r.active.hosts) || {};
-    var ips = Object.keys(r.ips || {});
+    var ips = Object.keys(r.ips || {}), hosting = r.hosting || {};
     Object.keys(active).forEach(function (ip) { if (ips.indexOf(ip) < 0) ips.push(ip); });
     ips.sort();
     var ipRows = ips.map(function (ip) {
@@ -272,13 +272,13 @@
       (active[ip] || []).forEach(function (s) { if (ports.indexOf(s.port) < 0) ports.push(s.port); });
       ports.sort(function (a, b) { return a - b; });
       var portHtml = ports.map(function (p) {
-        var pr = rules.ports[String(p)];
-        return '<span class="port ' + (pr ? "p-" + cls(pr.severity) : "p-unknown") + '" title="' + esc(pr ? pr.service : "unbekannt") + '">' + esc(p) + "</span>";
+        var pr = rules.ports[String(p)], soft = hosting[ip] && ((rules.hosting || {}).ports || {})[String(p)];
+        return '<span class="port ' + (pr ? "p-" + cls(soft || pr.severity) : "p-unknown") + '" title="' + esc(pr ? pr.service : "unbekannt") + '">' + esc(p) + "</span>";
       }).join(" ");
       var kev = (rec.vulns || []).filter(function (c) { return cves[c] && cves[c].kev; }).length;
       var vulnTxt = (rec.vulns || []).length ? (esc(rec.vulns.length) + (kev ? ' <span class="sev sev-high">' + kev + " KEV</span>" : "")) : "";
       var names = ipHosts[ip] || rec.hostnames || [], a = rec.asn;
-      var flags = [rec.cdn ? "CDN, nicht bewertet" : "", !rec.cdn && rec.shared ? "geteilte IP, nicht bewertet" : "", rec.manual ? "manuell ergänzt" : "", rec.blocklisted ? "auf Blockliste" : ""].filter(Boolean);
+      var flags = [rec.cdn ? "CDN, nicht bewertet" : "", !rec.cdn && rec.shared ? "geteilte IP, nicht bewertet" : "", hosting[ip] ? "vermutlich " + hosting[ip] : "", rec.manual ? "manuell ergänzt" : "", rec.blocklisted ? "auf Blockliste" : ""].filter(Boolean);
       return "<tr" + (rec.cdn ? " class='cdn'" : "") + "><td class='mono'>" + esc(ip) + (flags.length ? "<div class='small muted'>" + esc(flags.join(", ")) + "</div>" : "") +
         "</td><td class='small mono'>" + esc(names.slice(0, 4).join(", ")) + (names.length > 4 ? " +" + (names.length - 4) : "") +
         "</td><td class='small'>" + (a ? esc(a.name || "AS" + a.asn) + "<div class='muted'>AS" + esc(a.asn) + " · " + esc(a.cc) + "</div>" : "") +
@@ -387,6 +387,7 @@
       "Score je Kategorie: 100 × e^(−Punkte/100). Punkte je Finding nach Schweregrad (kritisch 40, hoch 20, mittel 8, tief 3), gewichtet mit dem Anteil betroffener Systeme (Faktor 0.5 bis 1.5), damit grosse und kleine Organisationen vergleichbar bleiben. " +
       "Gesamtnote: gewichteter Mittelwert der geprüften Kategorien. Kritische und hohe Findings werden nie abgeschwächt (Faktor mindestens 1). Eine Note gibt es erst ab drei geprüften Kategorien. " +
       "Obergrenzen für bestätigte Findings: hoch höchstens B, kritisch höchstens D, offen erreichbarer Fernzugriff, Datenbanken oder OT-Protokolle höchstens F. " +
+      "Datenbanken und FTP auf erkanntem Shared Hosting zählen nur als «Mittel», weil dort der Hoster zuständig ist. " +
       "Nicht verifizierte Findings (vermutete Schwachstellen, möglicher Subdomain-Takeover, Blocklisten-Eintrag) lösen diese Obergrenzen nicht aus. Ausnahme: eine mögliche KEV-Schwachstelle begrenzt die Note auf C.</p>" +
       (glossary ? "<h3>Begriffe</h3>" + table(["Begriff", "Bedeutung"], glossary) : "") +
       "<p class='small muted'>Erstellt mit exposure-check " + esc(m.version || "") + ". Automatisierte Aussensicht, kein Penetrationstest. Vertraulich behandeln.</p>";

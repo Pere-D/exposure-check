@@ -130,13 +130,52 @@ def test_shared_and_provider_ips_are_not_scored(rules):
     r = evaluate(_base({"192.0.2.1": dict(rec2, ports=[21])}, hosts=[{"name": "shop.x.ch", "ips": ["192.0.2.1"], "provider": "Shopify"}]), rules)
     assert ids(r) == {"shared_infra"}
     # Alarmzeichen (kritischer Port) auf fremder Adresse: gemeldet als «Zuordnung unbestätigt», ohne Obergrenze
-    r = evaluate(_base({"192.0.2.1": dict(rec2, shared=True)}), rules)
+    r = evaluate(_base({"192.0.2.1": dict(rec2, shared=True, ports=[21, 22, 3389, 2083])}), rules)
     t = by_id(r, "third_party_exposed")
     assert ids(r) == {"third_party_exposed"} and t["severity"] == "high" and t["confirmed"] is False
-    assert "kritische Ports: 3306" in t["assets"][0]["evidence"] and r["score"]["capped_by"] is None
+    assert "kritische Ports: 3389" in t["assets"][0]["evidence"] and r["score"]["capped_by"] is None
     assert r["score"]["categories"]["netzwerk"]["checked"] and r["score"]["categories"]["netzwerk"]["score"] < 100
     r = evaluate(_base({"192.0.2.1": rec2}), rules)
     assert "port_3306" in ids(r) and r["score"]["overall"] <= 54 and r["score"]["grade"] == "F"
+
+
+# Offene Ports eines echten cPanel-Servers (Stand Dezember 2026)
+CPANEL = [21, 22, 25, 80, 110, 143, 443, 465, 587, 993, 995, 2082, 2083, 2086, 2087, 2095, 2096, 3306, 52230]
+
+
+def _host(ports=CPANEL, **extra):
+    return {"ports": ports, "vulns": [], "tags": [], "source": "internetdb", **extra}
+
+
+def test_shared_hosting_lowers_database_severity(rules):
+    r = evaluate(_base({"192.0.2.1": _host()}), rules)
+    f = by_id(r, "port_3306")
+    assert f["severity"] == "medium" and f["sla_days"] == 90 and "Hoster" in f["recommendation"] and "Remote MySQL" in f["recommendation"]
+    assert f["assets"][0]["evidence"].endswith("vermutlich Shared Hosting (cPanel)") and r["hosting"] == {"192.0.2.1": "Shared Hosting (cPanel)"}
+    assert by_id(r, "port_21")["severity"] == "medium" and r["score"]["capped_by"] is None
+    # Viele fremde Domains auf derselben IP: dasselbe Finding, der Rest bleibt ohne Bewertung und wird nicht doppelt aufgeführt
+    r = evaluate(_base({"192.0.2.1": _host(shared=True)}), rules)
+    assert ids(r) == {"port_3306", "shared_infra"} and by_id(r, "port_3306")["severity"] == "medium"
+    assert "3306" not in by_id(r, "shared_infra")["assets"][0]["evidence"]
+    r = evaluate(_base({"192.0.2.1": _host([443, 3306], shared=True)}), rules)
+    assert ids(r) == {"port_3306"} and by_id(r, "port_3306")["severity"] == "medium" and r["hosting"] == {"192.0.2.1": "Shared Hosting"}
+
+
+def test_shared_hosting_does_not_hide_real_risks(rules):
+    def sev(rec, **extra):
+        return by_id(evaluate(_base({"192.0.2.1": rec}, **extra), rules), "port_3306")["severity"]
+    assert sev(_host([3306, 2083])) == "critical"                       # ein einzelner Panel-Port reicht nicht
+    assert sev(_host(manual=True)) == "critical"                        # als eigener Server angegeben
+    assert sev(_host(manual=True, shared=True)) == "medium"             # Panel und viele fremde Domains: trotzdem Shared Hosting
+    assert sev(_host(), active={"hosts": {"192.0.2.1": [{"port": 3306, "source": "nmap"}]}}) == "critical"
+    # Fernzugriff bleibt kritisch, Alarmzeichen auf geteilten Adressen bleiben gemeldet
+    assert by_id(evaluate(_base({"192.0.2.1": _host(CPANEL + [3389])}), rules), "port_3389")["severity"] == "critical"
+    r = evaluate(_base({"192.0.2.1": _host(CPANEL + [3389], shared=True)}), rules)
+    assert ids(r) == {"port_3306", "third_party_exposed"} and "kritische Ports: 3389;" in by_id(r, "third_party_exposed")["assets"][0]["evidence"]
+    # Dieselbe Datenbank auch auf einem eigenen Server: das Finding bleibt kritisch
+    r = evaluate(_base({"192.0.2.1": _host(), "192.0.2.2": _host([3306])}), rules)
+    f = by_id(r, "port_3306")
+    assert f["severity"] == "critical" and len(f["assets"]) == 2 and "Remote MySQL" not in f["recommendation"] and r["score"]["grade"] == "F"
 
 
 def test_caps_need_confirmed_findings(rules):
