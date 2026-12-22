@@ -200,7 +200,7 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         page.locator("#stage").screenshot(path=str(SHOTS / "9-stage-finale.png"))
         box = page.locator("#stage-canvas").bounding_box()      # die Seite kann inzwischen gescrollt haben
         page.mouse.click(box["x"] + 12, box["y"] + 60)       # Klick auf die Bühne überspringt den Rest des Finales
-        assert page.evaluate("window.__fin") < 2600
+        assert page.evaluate("window.__fin") < 3300          # von selbst endet es nach 3400 ms, der Screenshot davor dauert je nach Rechner
         page.click("[data-bot=down]")                      # absetzen: fällt zurück auf den Stuhl
         page.wait_for_timeout(700)
         done = page.evaluate("ecStage.state()")

@@ -29,6 +29,9 @@ def test_start_page(site):  # noqa: F811
             assert (text["y"] > box["y"]) == wide and text["y"] + text["height"] < box["y"] + first, size
         page.set_viewport_size({"width": 1440, "height": 900})
         page.goto(site)
+        # Das Büro ist mit verschiedenen Menschen besetzt, und jede Nummer sieht bei jedem Aufruf gleich aus
+        looks = page.evaluate("[0, 1].map(() => [...Array(40).keys()].map(i => ECPeople.look(i, '#3ee6d2', 1)))")
+        assert looks[0] == looks[1] and all(len({p[k] for p in looks[0]}) >= 4 for k in ("style", "wear", "skin", "hair", "top"))
         page.click(".adv summary")                       # offene Optionen verdecken die Fehlermeldung nicht
         page.fill("#domain", "kaputt")
         page.click("#scan-btn")

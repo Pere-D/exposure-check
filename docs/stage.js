@@ -10,10 +10,10 @@
    und rechts die Karte. st.mx und st.mw sind linker Rand und Breite der Karte, st.u vergrössert das Büro mit dem Fenster. */
 (function (root) {
   "use strict";
-  var WORLD = root.ECWorld;
+  var WORLD = root.ECWorld, PEOPLE = root.ECPeople;
   var C = { dot: "#22324f", dotHi: "#5d7bb0", accent: "#3ee6d2", ink: "#dce6f7", muted: "#8494b4", line: "#1c2943", bg: "#070d18", wall: "#070d18",
             critical: "#ff4d6a", high: "#ff8a3d", medium: "#ffc83d", low: "#6aa8ff", info: "#3ee6d2", ok: "#37e39b",
-            shell: "#16233c", head: "#1b2a47", visor: "#050910", chair: "#0f182c", chairLine: "#273b62", desk: "#1a2744", deskEdge: "#0e1730" };
+            chair: "#141f38", chairLine: "#2c4068", desk: "#1a2744", deskEdge: "#0e1730" };
   var GRADE = { A: "#37e39b", B: "#a3e635", C: "#ffc83d", D: "#ff8a3d", F: "#ff4d6a" };
   var SEV = ["info", "low", "medium", "high", "critical"];
   var TEAMS = [
@@ -121,7 +121,7 @@
           bots.push({ i: idx, row: r, team: team, slot: perTeam[team.id] - 1, s: s, seed: seed,
                       name: NAMES[idx % NAMES.length] + (idx >= NAMES.length ? " " + (Math.floor(idx / NAMES.length) + 1) : ""),
                       sx: x0 + gap * (i + 0.5) + (r === 1 ? gap * 0.18 : 0), sy: st.mh + row.y * st.u, mode: "sit", pos: { x: 0, y: 0 }, tgt: { x: 0, y: 0 },
-                      vel: { x: 0, y: 0 }, fs: st.fs, ang: 0, spin: 0, bounce: 0, cheer: 0, bump: 0, act: null, actT: 0, next: 2 + seed * 9,
+                      vel: { x: 0, y: 0 }, look: PEOPLE.look(idx, team.color, row.a), bright: PEOPLE.look(idx, team.color, 1), piv: 0, down: 0, fs: st.fs, ang: 0, spin: 0, bounce: 0, cheer: 0, bump: 0, act: null, actT: 0, next: 2 + seed * 9,
                       mug: seed > 0.35, plant: seed < 0.18, chill: CHILL[(idx * 5 + r * 2 + Math.floor(seed * 2)) % CHILL.length], chillAt: -seed * 20, chillNext: 12 + seed * 18,
                       flick: 0, turn: 0, dir: 1, say: "", sayT: 0 });
           idx++;
@@ -135,7 +135,7 @@
       if (bubble) bubble.classList.add("hidden");
     }
     function seatHead(b) { return { x: b.sx, y: b.sy - 54 * b.s }; }
-    function floorY() { return st.mh + st.fh - 38 * st.fs; }            // Kopfhöhe einer Figur, die vorne auf dem Boden steht
+    function floorY() { return st.mh + st.fh - (PEOPLE.FOOT + 4) * st.fs; }            // Kopfhöhe einer Person, die vorne auf dem Boden steht
     function activeTeam() { return st.active && st.phase ? teamOf(st.phase) : null; }
     // Arbeitet gerade: alle ausser den paar Faulen, solange die Prüfung läuft und nicht pausiert ist
     function working(b) { return st.active && !st.paused && !st.fin && !b.lazy; }
@@ -355,7 +355,8 @@
       } else if (mode === "grade") {
         ctx.fillStyle = "#03070e"; ctx.fillRect(x, y, w, h);
         ctx.font = "700 20px " + DISPLAY; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = GRADE[st.fin.grade] || C.ink;
-        ctx.fillText(st.fin.grade, x + w / 2, y + h / 2 + 1); ctx.textAlign = "left";
+        if (!(b.turn > 0.5) || facepalm(b)) ctx.fillText(st.fin.grade, x + w / 2, y + h / 2 + 1);      // sonst steht die Note auf dem Schild davor
+        ctx.textAlign = "left";
       } else if (mode === "sleep") {
         ctx.fillStyle = "#02050a"; ctx.fillRect(x, y, w, h);
         var bx = x + 4 + Math.abs(((t * 9) % ((w - 14) * 2)) - (w - 14)), by = y + 3 + Math.abs(((t * 6) % ((h - 10) * 2)) - (h - 10));
@@ -429,42 +430,6 @@
     }
 
     // ------------------------------------------------------------- Figuren
-    // Gesicht mit Visier, Kopfhörer und Fühler. eyes: open, shut, big, happy, dizzy
-    function head(x, y, col, eyes, lookX, lookY, alive) {
-      ctx.fillStyle = col; ctx.fillRect(x - 15, y - 4, 3, 8); ctx.fillRect(x + 12, y - 4, 3, 8);
-      rr(ctx, x - 13, y - 9, 26, 18, 6); ctx.fillStyle = C.head; ctx.fill(); ctx.stroke();
-      rr(ctx, x - 10, y - 5, 20, 10, 4); ctx.fillStyle = C.visor; ctx.fill();
-      ctx.fillStyle = col; ctx.strokeStyle = col;
-      if (eyes === "shut") { ctx.fillRect(x - 7, y, 4, 1.2); ctx.fillRect(x + 3, y, 4, 1.2); }
-      else if (eyes === "happy") { ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x - 5, y + 1, 2.4, Math.PI, 0); ctx.stroke(); ctx.beginPath(); ctx.arc(x + 5, y + 1, 2.4, Math.PI, 0); ctx.stroke(); }
-      else if (eyes === "dizzy") {
-        ctx.lineWidth = 1.3;
-        [-5, 5].forEach(function (ex) { ctx.beginPath(); ctx.moveTo(x + ex - 2, y - 2); ctx.lineTo(x + ex + 2, y + 2); ctx.moveTo(x + ex + 2, y - 2); ctx.lineTo(x + ex - 2, y + 2); ctx.stroke(); });
-      } else if (eyes === "big") {
-        ctx.beginPath(); ctx.arc(x - 5, y - 0.5, 2.8, 0, TAU); ctx.arc(x + 5, y - 0.5, 2.8, 0, TAU); ctx.fill();
-        ctx.fillStyle = "#fff"; ctx.fillRect(x - 6, y - 2, 1.4, 1.4); ctx.fillRect(x + 4, y - 2, 1.4, 1.4); ctx.fillStyle = col;
-        ctx.beginPath(); ctx.arc(x, y + 3.2, 1.2, 0, TAU); ctx.fill();
-      } else { ctx.fillRect(x - 7 + lookX, y - 2 + lookY, 3.4, 3.4); ctx.fillRect(x + 3.6 + lookX, y - 2 + lookY, 3.4, 3.4); }
-      ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x, y - 15); ctx.stroke();
-      if (alive) { var ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.35; ctx.beginPath(); ctx.arc(x, y - 17, 5 + Math.sin(st.t * 10) * 1.2, 0, TAU); ctx.fill(); ctx.globalAlpha = ga; }
-      ctx.beginPath(); ctx.arc(x, y - 17, 2.3, 0, TAU); ctx.fill();
-    }
-    // Hinterkopf mit Kopfhörerbügel, Lüftungsschlitzen und Fühler
-    function backHead(x, y, col, focus, tilt) {
-      ctx.save(); ctx.translate(x, y); ctx.rotate(tilt || 0);
-      rr(ctx, -13, -10, 26, 20, 7); ctx.fillStyle = C.head; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.globalAlpha *= 0.55; ctx.fillStyle = col;
-      for (var v = 0; v < 3; v++) ctx.fillRect(-5, -1 + v * 3, 10, 1);
-      ctx.globalAlpha /= 0.55;
-      ctx.strokeStyle = "#2c3a5a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, -1, 14.5, Math.PI + 0.25, TAU - 0.25); ctx.stroke();
-      if (focus) { ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, -1, 14.5, Math.PI + 0.35, TAU - 0.35); ctx.stroke(); }
-      ctx.fillStyle = "#2c3a5a"; rr(ctx, -17, -5, 5, 11, 2); ctx.fill(); rr(ctx, 12, -5, 5, 11, 2); ctx.fill();
-      if (focus) { ctx.fillStyle = col; ctx.fillRect(-16, -1, 3, 3); ctx.fillRect(13, -1, 3, 3); }
-      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(0, -16); ctx.stroke();
-      if (focus && !still) { var ga = ctx.globalAlpha; ctx.globalAlpha = ga * 0.35; ctx.beginPath(); ctx.arc(0, -18, 5 + Math.sin(st.t * 10) * 1.2, 0, TAU); ctx.fill(); ctx.globalAlpha = ga; }
-      ctx.beginPath(); ctx.arc(0, -18, 2.3, 0, TAU); ctx.fill();
-      ctx.restore();
-    }
     // Was ein Analyst nebenbei tut, wenn sein Team nicht dran ist: Kaffee, strecken, umschauen, mitwippen
     function behave(b, dt, focus) {
       if (b.flick > 0) b.flick = Math.max(0, b.flick - dt);
@@ -505,7 +470,8 @@
       // Tisch, Tastatur, Tasse, Pflanze
       ctx.fillStyle = C.desk; ctx.beginPath(); ctx.moveTo(-40, -46); ctx.lineTo(40, -46); ctx.lineTo(44, -40); ctx.lineTo(-44, -40); ctx.closePath(); ctx.fill();
       ctx.fillStyle = C.deskEdge; ctx.fillRect(-44, -40, 88, 4);
-      ctx.fillStyle = "#31466f"; ctx.fillRect(-12, -45, 24, 2);
+      ctx.fillStyle = "#31466f"; ctx.fillRect(-13, -45, 26, 2.4); ctx.fillStyle = "#16233f"; ctx.fillRect(15.5, -45.4, 8, 4.4);      // Tastatur, Mausmatte
+      ctx.fillStyle = "#8fa3c8"; rr(ctx, 17.6, -44.6, 3, 3, 1.2); ctx.fill();
       if (b.mug && b.act !== "sip") {
         ctx.fillStyle = "#c9d6ee"; ctx.fillRect(29, -52, 6, 6); ctx.fillRect(35, -50, 1.5, 3);
         if (!still && !st.paused) { ctx.strokeStyle = "rgba(201,214,238,.45)"; ctx.lineWidth = 1; var sm = (st.t * 0.7 + b.seed) % 1; ctx.globalAlpha = dim * (1 - sm); ctx.beginPath(); ctx.moveTo(32, -54 - sm * 8); ctx.quadraticCurveTo(34 + Math.sin(sm * 6) * 2, -57 - sm * 8, 32, -60 - sm * 8); ctx.stroke(); ctx.globalAlpha = dim; }
@@ -515,79 +481,88 @@
         if (b.turn > 0.5) drawFacing(b, dim);
         else drawBack(b, focus, dim, lead);
       }
-      // Stuhllehne vor dem Rücken
+      // Stuhllehne vor dem Rücken, in deckenden Farben, damit niemand durchscheint
+      ctx.globalAlpha = 1;
+      var cBack = shade(C.chair, dim), cLine = shade(C.chairLine, dim);
       if (!(b.turn > 0.5)) {
-        var sq = b.turn > 0 ? Math.abs(Math.cos(b.turn * Math.PI)) : 1;
-        ctx.save(); ctx.scale(sq, 1);
-        rr(ctx, -15, -30, 30, 22, 5); ctx.fillStyle = C.chair; ctx.fill(); ctx.strokeStyle = C.chairLine; ctx.lineWidth = 1; ctx.stroke();
+        ctx.save(); ctx.scale(b.turn > 0 ? Math.abs(Math.cos(b.turn * Math.PI)) : 1, 1);
+        chairBack(cBack, cLine);
+        ctx.fillStyle = cLine; rr(ctx, -18.5, -19, 4, 2.4, 1); ctx.fill(); rr(ctx, 14.5, -19, 4, 2.4, 1); ctx.fill();      // Armlehnen
+        ctx.fillRect(-17, -17, 1.4, 8); ctx.fillRect(15.6, -17, 1.4, 8);
         ctx.restore();
       }
-      ctx.fillStyle = C.chairLine; ctx.fillRect(-1.5, -8, 3, 6); ctx.fillRect(-12, -2, 24, 1.6);
-      ctx.fillStyle = "#3a4f7a"; ctx.fillRect(-13, -1, 3, 2); ctx.fillRect(10, -1, 3, 2);
+      if (!(b.turn > 0.5)) {
+        rr(ctx, -14, -9.4, 28, 3.4, 1.6); ctx.fillStyle = cBack; ctx.fill(); ctx.strokeStyle = cLine; ctx.lineWidth = 0.8; ctx.stroke();
+        ctx.fillStyle = cLine; ctx.fillRect(-1.4, -6, 2.8, 5);
+        ctx.strokeStyle = cLine; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-12, 1); ctx.lineTo(0, -1.6); ctx.lineTo(12, 1); ctx.moveTo(0, -1.6); ctx.lineTo(0, 2); ctx.stroke();
+        ctx.fillStyle = shade("#3a4f7a", dim); [-12, 0, 12].forEach(function (wx) { ctx.beginPath(); ctx.arc(wx, wx ? 2 : 3, 1.5, 0, TAU); ctx.fill(); });
+      }
       ctx.restore();
       var hd = seatHead(b);
-      b.box = away ? null : [b.sx - 18 * b.s, hd.y - 22 * b.s, 36 * b.s, 76 * b.s];
+      b.box = away ? null : [b.sx - 18 * b.s, hd.y - 13 * b.s, 36 * b.s, 67 * b.s];
     }
+    function shade(col, dim) { return PEOPLE.mix(PEOPLE.BACKDROP, col, dim); }
+    function chairBack(fill, edge) {
+      rr(ctx, -14, -27, 28, 18, 5); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = edge; ctx.lineWidth = 1; ctx.stroke();
+      ctx.lineWidth = 0.6; ctx.beginPath(); for (var y = -23; y < -11; y += 3) { ctx.moveTo(-11, y); ctx.lineTo(11, y); } ctx.stroke();      // Netzrücken
+    }
+    // Von hinten am Tisch: Haltung und Hände je nach Tätigkeit
     function drawBack(b, focus, dim, lead) {
-      var team = b.team, sq = b.turn > 0 ? Math.max(0.05, Math.abs(Math.cos(b.turn * Math.PI))) : 1;
-      var lean = focus ? -3 : st.paused ? 6 : 2, hx = 0, tilt = 0, up = 0, bob = 0;
-      if (b.cheer > 0) { up = Math.min(1, b.cheer * 3); lean = -4 - Math.abs(Math.sin(b.cheer * 12)) * 3; }
-      else if (st.paused) { tilt = 0.12; }
-      else if (st.lift && st.lift !== b && st.lift.mode !== "sit") { hx = st.lift.pos.x > b.sx ? 3 : -3; tilt = hx * 0.03; }
-      else if (b.act === "look") { hx = b.dir * 3.5; tilt = b.dir * 0.12; }
-      else if (b.act === "lean") { lean = 5; tilt = b.dir * 0.08; }
+      var sq = b.turn > 0 ? Math.max(0.05, Math.abs(Math.cos(b.turn * Math.PI))) : 1, t = still ? 0 : st.t, breath = Math.sin(t * 1.5 + b.seed * 30) * 0.35;
+      var lean = focus ? -1 : st.paused ? 3.4 : 1, hx = 0, tilt = 0, turn = 0, up = 0, bob = 0, sip = 0;
+      if (b.cheer > 0) { up = Math.min(1, b.cheer * 3); lean = -2 - Math.abs(Math.sin(b.cheer * 12)) * 3; }
+      else if (st.paused) { tilt = b.seed > 0.5 ? 0.24 : -0.24; hx = tilt * 8; }
+      else if (st.lift && st.lift !== b && st.lift.mode !== "sit") turn = st.lift.pos.x > b.sx ? 0.9 : -0.9;
+      else if (b.act === "look") turn = b.dir * Math.sin(clamp(b.actT / 1.4, 0, 1) * Math.PI);
+      else if (b.act === "lean") { lean = 3; tilt = b.dir * 0.1; }
       else if (b.act === "stretch") up = Math.sin(clamp(b.actT / 1.3, 0, 1) * Math.PI);
-      else if (!focus && b.chill === "video" && !still) bob = Math.abs(Math.sin(st.t * 4.2 + b.seed * 9)) * 1.4;
-      var y0 = -54 + lean - Math.sin(b.bounce * Math.PI) * 6 - bob;
-      var speed = (st.turbo ? 2.3 : 1) * (lead ? 2.4 : focus ? 1.6 : 0.4), type = still || st.paused || !focus ? 0 : st.t * 11 * speed + b.seed * 20;
-      ctx.save(); ctx.scale(sq, 1);
-      ctx.strokeStyle = team.color; ctx.lineWidth = 3.2; ctx.lineCap = "round"; ctx.beginPath();
-      // Arme: tippen (Hände am Tisch), jubeln (hoch), strecken, Kaffee, entspannt
-      if (up > 0) {
-        var sw = Math.sin(st.t * 16 + b.seed * 6) * 2 * (b.cheer > 0 ? 1 : 0);
-        ctx.moveTo(-10, -36); ctx.lineTo(-17 - sw, -36 - 30 * up); ctx.moveTo(10, -36); ctx.lineTo(17 + sw, -36 - 30 * up);
-      } else if (b.act === "sip") {
-        var l = Math.sin(clamp(b.actT / 1.6, 0, 1) * Math.PI);
-        ctx.moveTo(-10, -36); ctx.lineTo(-16, -44); ctx.moveTo(10, -36); ctx.lineTo(17 - l * 5, -44 - l * 12);
-      } else if (focus) {
-        ctx.moveTo(-10, -36); ctx.lineTo(-17, -38); ctx.lineTo(-13, -45 + (Math.sin(type) > 0 ? -1.6 : 0));
-        ctx.moveTo(10, -36); ctx.lineTo(17, -38); ctx.lineTo(13, -45 + (Math.sin(type + 2) > 0 ? -1.6 : 0));
-      } else { ctx.moveTo(-10, -36); ctx.lineTo(-15, -31); ctx.moveTo(10, -36); ctx.lineTo(17, -39); ctx.lineTo(19, -45 + (b.chill === "cards" || b.chill === "search" ? Math.sin(st.t * 5 + b.seed * 9) * 0.8 : 0)); }
-      ctx.stroke(); ctx.lineCap = "butt";
-      if (b.act === "sip") { var l2 = Math.sin(clamp(b.actT / 1.6, 0, 1) * Math.PI); ctx.fillStyle = "#c9d6ee"; ctx.fillRect(15 - l2 * 5, -50 - l2 * 12, 6, 6); }
-      // Rücken mit Teamlicht
-      rr(ctx, -12, -40 + lean * 0.4, 24, 24, 6); ctx.fillStyle = C.shell; ctx.fill(); ctx.strokeStyle = team.color; ctx.lineWidth = st.hover === b ? 2.2 : 1.5; ctx.stroke();
-      ctx.fillStyle = team.color; ctx.globalAlpha = dim * (focus && !still ? 0.55 + 0.45 * Math.sin(st.t * 9 + b.seed * 9) : 0.5); ctx.fillRect(-1.2, -36 + lean * 0.4, 2.4, 7); ctx.globalAlpha = dim;
-      backHead(hx, y0, team.color, lead, tilt);
-      ctx.restore();
+      else if (b.act === "sip") { sip = Math.sin(clamp(b.actT / 1.6, 0, 1) * Math.PI); lean += sip * 0.6; }
+      else if (!focus && b.chill === "video") bob = Math.abs(Math.sin(t * 4.2 + b.seed * 9)) * 0.9;
+      else if (focus) { turn = Math.sin(t * 0.7 + b.seed * 40) * 0.18; hx = turn * 2; }
+      hx += turn * 1.4;
+      var top = -40 + lean * 0.7 + breath - Math.sin(b.bounce * Math.PI) * 5 - up * 1.5, y0 = top - 14 + (st.paused ? 2.4 : 0) - bob - up;
+      var speed = (st.turbo ? 2.3 : 1) * (lead ? 2.4 : 1.6), k = still || st.paused || !focus ? 0 : t * 11 * speed + b.seed * 20, L = b.look;
+      var arms;                                             // je Arm: Ellbogen x, y, Hand x, y
+      if (up > 0.02) {
+        var sw = b.cheer > 0 ? Math.sin(st.t * 16 + b.seed * 6) * 2 : 0;
+        arms = [[-18 + sw * 0.4, -31 - 15 * up, -13 - sw - 3 * (1 - up), -40 - 28 * up], [18 - sw * 0.4, -31 - 15 * up, 13 + sw + 3 * (1 - up), -40 - 28 * up]];
+      } else {
+        var idle = b.chill === "cards" || b.chill === "search" ? Math.sin(t * 5 + b.seed * 9) * 0.9 : 0;
+        arms = focus ? [[-17.6, -30, -10.4 + Math.sin(k * 0.23) * 1.4, -42.6 - Math.max(0, Math.sin(k)) * 1.3], [17.6, -30, 10.4 + Math.sin(k * 0.19 + 1) * 1.4, -42.6 - Math.max(0, Math.sin(k + 2)) * 1.3]]
+                     : [[-17, -28.5, -11.4, -41], [17.8, -29.5, 19 + idle, -41.6]];
+        if (st.paused) arms = [[-17, -27, -14.6, -17], [17, -27, 14.6, -17]];
+        if (sip > 0) arms[1] = [17.8 + sip * 2, -29.5 - sip * 4, 19 - sip * 8.4, -41.6 - sip * 9.4];
+      }
+      ctx.save(); ctx.globalAlpha = 1; ctx.scale(sq, 1);
+      PEOPLE.back(ctx, L, { y: y0, top: top, hx: hx, turn: turn, tilt: tilt, sway: Math.sin(t * 1.3 + b.seed * 20) * 0.7 - turn * 2, arms: arms, flat: up > 0.02 || st.paused ? null : [true, !sip], mug: sip > 0,
+                            glow: focus ? b.team.color : "#9db8ee", light: dim * (st.paused ? 0.15 : lead && !still ? 0.75 + 0.2 * Math.sin(st.t * 7 + b.seed * 20) : 0.5), hover: st.hover === b });
+      ctx.restore(); ctx.globalAlpha = dim;
       if (st.paused && !still) {
-        ctx.font = "600 10px " + FONT; ctx.textBaseline = "alphabetic"; ctx.fillStyle = team.color;
-        var zt = (st.t * 0.6 + b.seed * 3) % 1; ctx.globalAlpha = dim * (1 - zt); ctx.fillText("z", 12 + zt * 6, y0 - 14 - zt * 14); ctx.globalAlpha = dim;
+        ctx.font = "600 10px " + FONT; ctx.textBaseline = "alphabetic"; ctx.fillStyle = b.team.color;
+        var zt = (st.t * 0.6 + b.seed * 3) % 1; ctx.globalAlpha = dim * (1 - zt); ctx.fillText("z", 12 + zt * 6, y0 - 6 - zt * 14); ctx.globalAlpha = dim;
       }
     }
+    function facepalm(b) { return !st.fin.good && b.seed < 0.3; }
     // Umgedreht: zeigt die Note auf einem Schild. Gute Noten freuen, schlechte erschrecken.
     function drawFacing(b, dim) {
-      var team = b.team, sq = Math.max(0.05, Math.abs(Math.cos(b.turn * Math.PI))), fin = st.fin, good = fin && fin.good;
+      var sq = Math.max(0.05, Math.abs(Math.cos(b.turn * Math.PI))), fin = st.fin, good = fin && fin.good;
       var lift = still ? 1 : easeOut((b.turn - 0.5) * 2), wave = good && !still ? Math.max(0, Math.sin(fin.t * 5 - b.sx * 0.02 - b.row * 0.7)) : 0;
-      var shake = !good && !still ? Math.sin(st.t * 30 + b.seed * 9) * 1.2 : 0;
-      ctx.save(); ctx.scale(sq, 1);
-      rr(ctx, -15, -32, 30, 24, 5); ctx.fillStyle = C.chair; ctx.fill(); ctx.strokeStyle = C.chairLine; ctx.lineWidth = 1; ctx.stroke();
-      var y0 = -56 - wave * 5, signY = y0 - 30 - 6 * lift - wave * 4, palm = !good && b.seed < 0.3;
-      ctx.strokeStyle = team.color; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.beginPath();
-      if (palm) { ctx.moveTo(-10, -36); ctx.lineTo(-16, -44); ctx.lineTo(-7, y0 - 2); ctx.moveTo(10, -36); ctx.lineTo(15, -30); }      // Hand vors Gesicht
-      else { ctx.moveTo(-10, -36); ctx.lineTo(-12 + shake, signY + 16); ctx.moveTo(10, -36); ctx.lineTo(12 + shake, signY + 16); }
-      ctx.stroke(); ctx.lineCap = "butt";
-      rr(ctx, -12, -40, 24, 24, 6); ctx.fillStyle = C.shell; ctx.fill(); ctx.strokeStyle = team.color; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = team.color; ctx.fillRect(-2, -34, 4, 4);
-      head(0, y0, team.color, good ? "happy" : palm ? "shut" : "big", 0, 0, false);
-      if (palm) { ctx.fillStyle = team.color; rr(ctx, -11, y0 - 5, 13, 8, 3); ctx.fill(); ctx.restore(); return; }
-      // Schild mit der Note
-      ctx.save(); ctx.translate(shake, signY); ctx.rotate(good ? Math.sin(st.t * 3 + b.seed * 6) * 0.06 : (b.seed - 0.5) * 0.25);
-      rr(ctx, -13, -9, 26, 18, 2); ctx.fillStyle = "#e9eef8"; ctx.fill();
-      ctx.font = "700 14px " + DISPLAY; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = GRADE[fin.grade] || "#111";
-      ctx.fillText(fin.grade, 0, 1); ctx.textAlign = "left";
-      ctx.restore();
-      ctx.restore();
+      var shake = !good && !still ? Math.sin(st.t * 30 + b.seed * 9) * 0.8 : 0, palm = facepalm(b);
+      var y0 = -54 - wave * 1.5, signY = -66 - 10 * lift - wave * 3;
+      ctx.save(); ctx.globalAlpha = 1; ctx.scale(sq, 1);
+      chairBack(shade(C.chair, dim), shade(C.chairLine, dim));
+      rr(ctx, -13, -13, 26, 5, 2); ctx.fillStyle = shade(C.chairLine, dim); ctx.fill();
+      PEOPLE.facing(ctx, b.look, { y: y0, eyes: good ? "happy" : palm ? "shut" : "big", palm: palm, tilt: good ? Math.sin(st.t * 3 + b.seed * 6) * 0.05 : palm ? 0.12 : 0,
+                                   hands: palm ? [[-1.5, y0 - 0.5], [15, -18]] : [[-12.5 + shake, signY + 8], [12.5 + shake, signY + 8]] });
+      if (!palm) {                                          // Schild mit der Note, die Finger liegen am unteren Rand
+        ctx.save(); ctx.translate(shake, signY); ctx.rotate(good ? Math.sin(st.t * 3 + b.seed * 6) * 0.05 : (b.seed - 0.5) * 0.16);
+        rr(ctx, -14, -10, 28, 19, 1.5); ctx.fillStyle = shade("#e9eef8", dim); ctx.fill();
+        ctx.font = "700 15px " + DISPLAY; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = GRADE[fin.grade] || "#111";
+        ctx.fillText(fin.grade, 0, 0.5); ctx.textAlign = "left";
+        ctx.fillStyle = b.look.skin; [-12.5, 12.5].forEach(function (fx) { rr(ctx, fx - 1.8, 5.4, 3.6, 4.4, 1.6); ctx.fill(); });
+        ctx.restore();
+      }
+      ctx.restore(); ctx.globalAlpha = dim;
     }
     // Figur ausserhalb des Stuhls: festgehalten, schwebend, im Flug, benommen, auf dem Rückweg
     function moveFree(b, dt) {
@@ -601,7 +576,7 @@
         if (b.pos.x < bd.l + 18) { b.pos.x = bd.l + 18; b.vel.x = Math.abs(b.vel.x) * 0.6; b.spin = -b.spin * 0.6; wall(b); }
         if (b.pos.x > bd.r - 18) { b.pos.x = bd.r - 18; b.vel.x = -Math.abs(b.vel.x) * 0.6; b.spin = -b.spin * 0.6; wall(b); }
         if (b.pos.y < bd.t + 34) { b.pos.y = bd.t + 34; b.vel.y = Math.abs(b.vel.y) * 0.5; wall(b); }
-        fl = Math.min(b.pos.x > 0 && b.pos.x < st.w ? fl : Infinity, bd.b - 40);
+        fl = Math.min(b.pos.x > 0 && b.pos.x < st.w ? fl : Infinity, bd.b - (PEOPLE.FOOT + 2) * b.fs);
         // Zusammenstoss mit sitzenden Kollegen: die schimpfen, der Flieger prallt ab
         // Höchstens drei Zusammenstösse pro Flug, damit niemand auf den Köpfen der anderen liegen bleibt.
         if ((b.hits || 0) < 3) bots.forEach(function (o) {
@@ -614,14 +589,17 @@
         });
         if (b.pos.y > fl) {
           b.pos.y = fl;
-          if (Math.abs(b.vel.y) < 160) { b.mode = "dazed"; b.timer = 1; b.ang = 0; b.say = "Uff."; b.sayT = 1; dust(b.pos.x, fl + 38, 8, "#5b6b8c"); }
-          else { b.vel.y = -Math.abs(b.vel.y) * 0.42; b.vel.x *= 0.72; b.spin *= 0.5; dust(b.pos.x, fl + 38, 5, "#5b6b8c"); }
+          if (Math.abs(b.vel.y) < 160) { b.mode = "dazed"; b.timer = 1; b.ang = Math.atan2(Math.sin(b.ang), Math.cos(b.ang)); b.say = "Uff."; b.sayT = 1; dust(b.pos.x, fl + PEOPLE.FOOT * b.fs, 8, "#5b6b8c"); }
+          else { b.vel.y = -Math.abs(b.vel.y) * 0.42; b.vel.x *= 0.72; b.spin *= 0.5; dust(b.pos.x, fl + PEOPLE.FOOT * b.fs, 5, "#5b6b8c"); }
         }
-      } else if (b.mode === "dazed") { b.timer -= dt; if (b.timer <= 0 || still) b.mode = "walk"; }
+      } else if (b.mode === "dazed") {                       // plumpst auf den Hintern, bleibt kurz sitzen und steht wieder auf
+        b.timer -= dt; b.ang *= 1 - Math.min(1, dt * 14); b.down = still ? 0 : clamp(Math.min((1 - b.timer) * 8, b.timer * 4), 0, 1);
+        if (b.timer <= 0 || still) { b.mode = "walk"; b.ang = 0; b.down = 0; }
+      }
       else if (b.mode === "walk") {
         var dx = sh.x - b.pos.x, sp = (st.turbo ? 320 : 190) * dt;
-        b.dir = dx > 0 ? 1 : -1; b.step = (b.step || 0) + dt * 16;
-        if (Math.abs(dx) <= sp || still) { b.mode = "drop"; b.dropT = 0; b.from = { x: sh.x, y: b.pos.y, s: b.fs }; b.arc = 40; }
+        b.dir = dx > 0 ? 1 : -1; b.step = (b.step || 0) + dt * (st.turbo ? 15 : 10);
+        if (Math.abs(dx) <= sp || still) { b.mode = "drop"; b.dropT = 0; b.from = { x: b.pos.x, y: b.pos.y, s: b.fs }; b.arc = 40; }
         else b.pos.x += b.dir * sp;
       } else if (b.mode === "drop") {
         b.dropT += still ? 1 : dt / 0.42; k = Math.min(1, b.dropT);
@@ -635,30 +613,19 @@
     function drawFree(b, dt) {
       moveFree(b, dt);
       if (b.mode === "sit") return;
-      var d = b.team, held = b.mode === "held", fly = b.mode === "fly", dazed = b.mode === "dazed", walk = b.mode === "walk";
-      var wig = still ? 0 : held ? 0.75 + Math.min(0.6, Math.abs(b.pvx) / 900) : fly ? 1 : dazed || walk ? 0 : b.mode === "drop" ? 0.3 : 0.5;
-      var t = st.t * (held || fly ? 18 : 11) + b.seed * 9;
-      ctx.save(); ctx.translate(b.pos.x, b.pos.y); ctx.scale(b.fs, b.fs); ctx.rotate(b.ang + (held || b.mode === "hover" ? Math.sin(t * 0.5) * 0.12 * wig : 0));
-      ctx.strokeStyle = d.color; ctx.lineCap = "round"; ctx.lineWidth = 4;
-      ctx.beginPath();
-      if (dazed) { ctx.moveTo(-4, 24); ctx.lineTo(-12, 28); ctx.moveTo(4, 24); ctx.lineTo(12, 28); }
-      else if (walk) { var s1 = Math.sin(b.step), s2 = Math.sin(b.step + Math.PI); ctx.moveTo(-4, 24); ctx.lineTo(-4 + s1 * 6, 32 - Math.max(0, s1) * 3); ctx.moveTo(4, 24); ctx.lineTo(4 + s2 * 6, 32 - Math.max(0, s2) * 3); }
-      else { ctx.moveTo(-4, 24); ctx.lineTo(-4 + Math.sin(t) * 7 * wig, 33 - Math.abs(Math.cos(t)) * 4 * wig); ctx.moveTo(4, 24); ctx.lineTo(4 + Math.sin(t + 3.1) * 7 * wig, 33 - Math.abs(Math.cos(t + 3.1)) * 4 * wig); }
-      ctx.stroke(); ctx.lineWidth = 1.5;
-      rr(ctx, -9, 10, 18, 15, 5); ctx.fillStyle = C.shell; ctx.fill(); ctx.stroke();
-      ctx.fillStyle = d.color; ctx.fillRect(-2, 15, 4, 4);
-      ctx.beginPath();
-      if (walk) { var a1 = Math.sin(b.step + Math.PI) * 5; ctx.moveTo(-9, 14); ctx.lineTo(-13 + a1, 22); ctx.moveTo(9, 14); ctx.lineTo(13 - a1, 22); }
-      else if (dazed) { ctx.moveTo(-9, 14); ctx.lineTo(-15, 23); ctx.moveTo(9, 14); ctx.lineTo(15, 23); }
-      else { ctx.moveTo(-9, 14); ctx.lineTo(-17, 13 - 8 * wig + Math.sin(t * 1.3) * 7 * wig); ctx.moveTo(9, 14); ctx.lineTo(17, 13 - 8 * wig + Math.sin(t * 1.3 + 2.4) * 7 * wig); }
-      ctx.stroke(); ctx.lineCap = "butt";
-      head(0, 0, d.color, dazed ? "dizzy" : walk ? "open" : "big", walk ? b.dir * 1.6 : 0, 0, !still && !dazed);
+      var held = b.mode === "held", fly = b.mode === "fly", dazed = b.mode === "dazed", walk = b.mode === "walk";
+      var wig = still ? 0.3 : held ? 0.7 + Math.min(0.3, Math.abs(b.pvx) / 900) : fly ? 1 : dazed || walk ? 0 : b.mode === "drop" ? 0.3 : 0.4;
+      var t = still ? 0 : st.t * (held || fly ? 15 : 5) + b.seed * 9;
+      // Gehalten pendelt er um den Kopf, im Flug dreht er sich um die Körpermitte
+      b.piv += ((fly ? 34 : 0) - b.piv) * Math.min(1, dt * 7);
+      ctx.save(); ctx.translate(b.pos.x, b.pos.y); ctx.scale(b.fs, b.fs); ctx.translate(0, b.piv); ctx.rotate(b.ang + (held || b.mode === "hover" ? Math.sin(t * 0.5) * 0.08 * wig : 0)); ctx.translate(0, -b.piv);
+      PEOPLE.free(ctx, b.bright, { mode: dazed ? "dazed" : walk ? "walk" : "air", eyes: dazed ? "dizzy" : b.mode === "hover" ? "open" : "big", t: t, wig: wig, dir: b.dir, step: b.step || 0, crouch: b.down, hover: st.hover === b });
       ctx.restore();
       if (dazed && !still) {             // Sternchen kreisen um den Kopf
         ctx.fillStyle = C.medium;
-        for (var s = 0; s < 3; s++) { var a = st.t * 5 + s * 2.094; ctx.fillRect(b.pos.x + Math.cos(a) * 17 - 1.5, b.pos.y - 26 + Math.sin(a) * 5 - 1.5, 3, 3); }
+        for (var s = 0; s < 3; s++) { var a = st.t * 5 + s * 2.094; ctx.fillRect(b.pos.x + Math.cos(a) * 17 - 1.5, b.pos.y + (34 * b.down - 13) * b.fs + Math.sin(a) * 5 - 1.5, 3, 3); }
       }
-      b.box = [b.pos.x - 22 * b.fs / 1.2, b.pos.y - 24 * b.fs / 1.2, 44 * b.fs / 1.2, 66 * b.fs / 1.2];
+      b.box = [b.pos.x - 19 * b.fs, b.pos.y - 14 * b.fs, 38 * b.fs, (PEOPLE.FOOT + 16) * b.fs];
     }
     function drawSpeech(b) {
       if (!(b.sayT > 0) || !b.say) return;
