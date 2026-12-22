@@ -237,7 +237,7 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         assert page.input_value("#domain") == "example.ch"
         open_all(page)
         titles = page.locator(".finding .f-title").all_inner_texts()
-        for needle in ("Modbus", "CISA KEV", "DMARC nur im Monitoring", "Subdomain-Takeover", "DKIM-Schlüssel zu kurz",
+        for needle in ("Modbus", "bereits für Angriffe benutzt", "DMARC nur im Monitoring", "Subdomain-Takeover", "DKIM-Schlüssel zu kurz",
                        "Ähnliche Domains", "Bedrohungsliste", "geteilter oder Anbieter-Infrastruktur"):
             assert any(needle in t for t in titles), (needle, titles)
         assert not any("cPanel" in t or "8080" in t for t in titles)          # Shopify-IP wird nicht angelastet

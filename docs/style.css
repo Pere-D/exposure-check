@@ -306,6 +306,19 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
 .f-body { padding: 4px 14px 14px; }
 .f-body p { margin: 10px 0; max-width: 100ch; }
 .reco { background: rgba(62, 230, 210, .07); border-left: 2px solid var(--accent); padding: 9px 12px; }
+.f-body h4, .reco h4 { margin: 16px 0 4px; font-size: .95rem; } .f-body h4 + p { margin-top: 4px; }
+div.reco { margin: 14px 0; } .reco h4 { margin-top: 0; } .reco p { margin: 4px 0; } .reco ol { margin: 8px 0 2px; padding-left: 22px; } .reco li { margin: 4px 0; max-width: 100ch; }
+.f-body code { font-family: var(--mono); font-size: .88em; background: rgba(127, 127, 127, .16); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
+.f-body td.mono { min-width: 135px; }
+/* Karte je Schwachstelle: CVSS, Produkt, Angriff, Folgen, Lösung */
+.cc-note { font-size: .85rem; color: var(--muted); }
+.cc { border: 1px solid var(--line); border-left: 4px solid var(--cc, var(--muted)); border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
+.cc-critical { --cc: var(--crit); } .cc-high { --cc: var(--high); } .cc-medium { --cc: var(--med); } .cc-low { --cc: var(--low); }
+.cc header { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; } .cc header h4 { margin: 0 0 2px; font-size: 1.02rem; }
+.cc-score { flex: none; min-width: 84px; text-align: center; border: 1px solid var(--cc, var(--muted)); border-radius: 8px; padding: 5px 8px; } .cc-score b { display: block; font-size: 1.45rem; line-height: 1.1; color: var(--cc, var(--muted)); } .cc-score small { font-size: .74rem; white-space: nowrap; }
+.cc dl { margin: 0; } .cc dl div { display: grid; grid-template-columns: 160px 1fr; gap: 14px; padding: 6px 0; border-top: 1px solid var(--line); } .cc dt { color: var(--muted); font-size: .88rem; } .cc dd { margin: 0; overflow-wrap: anywhere; }
+.f-body .cc-src { margin: 8px 0 0; font-size: .82rem; color: var(--muted); }
+@media (max-width: 600px) { .cc dl div { grid-template-columns: 1fr; gap: 2px; } }
 
 /* Schweregrad als Meldeleuchte */
 .sev { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: 600 12px/1.2 var(--display); letter-spacing: .03em; padding: 4px 8px; border: 1px solid currentColor; background: transparent; background: color-mix(in srgb, currentColor 13%, transparent); white-space: nowrap; }

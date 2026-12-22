@@ -140,16 +140,49 @@ def apply_blocklist(ipdata: Dict[str, dict], rules: dict, session: requests.Sess
     return f"ok ({len(listed)} Adressen)"
 
 
-def cvss_from_record(d: dict) -> Optional[float]:
+def _metric_from_record(d: dict) -> Optional[dict]:
     c = (d or {}).get("containers") or {}
     groups = [(c.get("cna") or {}).get("metrics") or []] + [a.get("metrics") or [] for a in c.get("adp") or []]
     for key in ("cvssV3_1", "cvssV3_0", "cvssV4_0", "cvssV2_0"):
         for g in groups:
             for m in g:
-                score = (m.get(key) or {}).get("baseScore")
-                if isinstance(score, (int, float)):
-                    return score
+                metric = m.get(key) or {}
+                if isinstance(metric.get("baseScore"), (int, float)):
+                    return metric
     return None
+
+
+def cvss_from_record(d: dict) -> Optional[float]:
+    metric = _metric_from_record(d)
+    return metric["baseScore"] if metric else None
+
+
+def _text(v) -> str:
+    v = ("" if v is None else str(v)).strip()
+    return "" if re.match(r"(n/a|unspecified|unknown|-)$", v, re.I) else v[:80]
+
+
+def _affected_from_record(c: dict) -> dict:
+    """Produkt und betroffene Versionen: zuerst laut Herausgeber des Eintrags, sonst laut CISA."""
+    out = {"vendor": "", "product": "", "affected": []}
+    cisa = [x for x in c.get("adp") or [] if (x.get("providerMetadata") or {}).get("shortName") == "CISA-ADP"]
+    for x in [c.get("cna") or {}] + cisa:
+        for a in x.get("affected") or []:
+            name = _text(a.get("product")) or _text(a.get("packageName"))
+            if not name or (out["product"] and name != out["product"]):
+                continue                                    # nur das erste genannte Produkt
+            if not out["product"]:
+                out["product"], out["vendor"] = name, _text(a.get("vendor"))
+            for v in a.get("versions") or []:
+                if v.get("status") != "affected" or v.get("versionType") in ("rpm", "git") or len(out["affected"]) >= 8:
+                    continue
+                to, incl = _text(v.get("lessThan")), _text(v.get("lessThanOrEqual"))
+                r = {"from": _text(v.get("version")), "to": to or incl, "incl": not to and bool(incl)}
+                if r["from"] or r["to"]:
+                    out["affected"].append(r)
+        if out["product"]:
+            break
+    return out
 
 
 def details_from_record(d: dict) -> dict:
@@ -157,6 +190,11 @@ def details_from_record(d: dict) -> dict:
     c = (d or {}).get("containers") or {}
     cna = c.get("cna") or {}
     out = {"cwe": "", "disputed": "disputed" in (cna.get("tags") or []), "fixed": []}
+    vector = (_metric_from_record(d) or {}).get("vectorString") or ""
+    day = str(((d or {}).get("cveMetadata") or {}).get("datePublished") or "")[:10]
+    out["vector"] = vector if re.match(r"[\w:./]{1,120}$", vector, re.A) else ""
+    out["published"] = day if re.match(r"\d{4}-\d\d-\d\d$", day, re.A) else ""
+    out.update(_affected_from_record(c))
     for x in [cna] + (c.get("adp") or []):
         for p in x.get("problemTypes") or []:
             for t in p.get("descriptions") or []:
@@ -190,13 +228,17 @@ def enrich_cves(cves: List[str], session: requests.Session, limit: int = 150,
                 log: Callable[[str], None] = print) -> tuple:
     """Gibt (cves_dict, status_dict) zurück. KEV wird über alle CVEs geprüft, CVSS/EPSS für KEV und die neuesten."""
     out = {c: {"cvss": None, "epss": None, "kev": False, "ransomware": False, "summary": "",
-               "cwe": "", "disputed": False, "fixed": []} for c in set(cves)}
+               "cwe": "", "disputed": False, "fixed": [], "vector": "", "published": "", "vendor": "", "product": "",
+               "affected": [], "kev_added": ""} for c in set(cves)}
     status: Dict[str, str] = {}
     try:
         kev = _get(session, KEV_URL, timeout=45).json()
         for v in kev["vulnerabilities"]:
             if v.get("cveID") in out:
-                out[v["cveID"]].update(kev=True, ransomware=v.get("knownRansomwareCampaignUse") == "Known")
+                added = str(v.get("dateAdded") or "")
+                out[v["cveID"]].update(kev=True, ransomware=v.get("knownRansomwareCampaignUse") == "Known",
+                                       kev_added=added if re.match(r"\d{4}-\d\d-\d\d$", added, re.A) else "",
+                                       vendor=str(v.get("vendorProject") or "")[:80], product=str(v.get("product") or "")[:80])
         status["CISA KEV"] = f"ok (Katalog {kev.get('catalogVersion', '?')})"
     except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
         status["CISA KEV"] = "Fehler: nicht erreichbar"
@@ -225,7 +267,10 @@ def enrich_cves(cves: List[str], session: requests.Session, limit: int = 150,
                 desc = ((rec.get("containers") or {}).get("cna") or {}).get("descriptions") or []
                 en = next((x for x in desc if str(x.get("lang", "")).lower().startswith("en")), desc[0] if desc else None)
                 out[cve]["summary"] = str((en or {}).get("value", ""))[:300]
-                out[cve].update(details_from_record(rec))
+                more = details_from_record(rec)
+                if not more["product"] or (out[cve]["kev"] and more["product"] == more["product"].lower()):
+                    del more["vendor"], more["product"]     # der KEV-Katalog nennt das Produkt lesbarer
+                out[cve].update(more)
         except (requests.RequestException, ValueError, TypeError, AttributeError):
             errors[0] += 1
 
