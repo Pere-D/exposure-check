@@ -1,0 +1,91 @@
+/* Startseite: ein Raum über die ganze Breite. Vorne sitzt das Büro, an der Wand dahinter hängen links Titel und Eingabe
+   und rechts die Karte. Die Masse der Wand (--wall) setzt stage.js, Farbe wie C.wall dort. Schmale Fenster: Text zuerst, Büro darunter. */
+body:not(.has-report) { background: #070d18; }
+body:not(.has-report)::before, body:not(.has-report)::after { display: none; }
+body:not(.has-report) .wrap { max-width: 1280px; }
+.start { position: relative; }
+.wall { padding: 12px 20px 26px; }
+.wall-in { max-width: 600px; margin: 0 auto; }
+.start h1 { margin: 0 0 14px; max-width: 13em; font-size: clamp(32px, 9vw, 40px); line-height: 1.06; font-weight: 700; letter-spacing: -.015em; color: #fff; text-wrap: balance; }
+.start .sub { margin: 0 0 24px; max-width: 54ch; color: #a9b8d3; font-size: 16.5px; line-height: 1.5; text-wrap: pretty; }
+
+/* Eingabe: eckig wie das Logo, ein Feld und ein Knopf in einer Zeile */
+.search { position: relative; display: flex; border: 2px solid var(--accent); border-radius: 6px; background: #03070e; }
+.search:focus-within { box-shadow: 0 0 0 4px rgba(62, 230, 210, .18); }
+.search input[type=text] { flex: 1 1 auto; min-width: 0; padding: 17px 18px; border: 0; outline: none; background: transparent; color: var(--ink); font: 400 19px var(--mono); caret-color: var(--accent); }
+.search input[type=text]::placeholder { color: #6b7b9c; }
+.search .btn { flex: none; min-width: 128px; padding: 12px 20px; border: 0; border-radius: 0; font-size: 17px; }
+.search .btn:hover { box-shadow: none; }
+.search .btn:disabled { background: rgba(62, 230, 210, .1); }
+/* Laufanzeige: ein Lichtstreifen wandert unter dem Feld, solange geprüft wird */
+.search:has(#scan-btn:disabled) { border-color: var(--line-hi); }
+.search:has(#scan-btn:disabled)::after { content: ""; position: absolute; left: 0; bottom: -2px; width: 22%; height: 2px; background: var(--accent); animation: run 1.5s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
+@keyframes run { from { left: 0; } to { left: 78%; } }
+
+.under { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; margin-top: 12px; font-size: 14px; color: var(--muted); }
+.under .adv { margin: 0; }
+.quiet { margin: 0; } .quiet a { white-space: nowrap; }
+/* Optionen klappen über das Büro, damit an der Wand nichts verrutscht */
+.adv-body { position: absolute; z-index: 5; top: calc(100% + 10px); left: 0; right: 0; padding: 4px 18px 16px; border: 1px solid var(--line-hi); border-radius: 6px; background: var(--card); box-shadow: 0 24px 50px rgba(0, 0, 0, .6); }
+.adv-body .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.start .msg, .start .log { border-radius: 6px; }
+
+/* Bühne */
+.stage { position: relative; }
+.stage canvas { display: block; width: 100%; height: 520px; outline-offset: -3px; touch-action: none; }
+/* Ebene über dem ganzen Fenster für Figuren, die aus der Bühne fliegen. Fängt keine Klicks ab. */
+.stage-sky { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 30; pointer-events: none; }
+.bubble { position: absolute; z-index: 6; width: min(290px, calc(100% - 8px)); padding: 12px 14px 13px; border: 1px solid var(--line-hi); border-radius: 8px; background: #0c1322; box-shadow: 0 18px 44px rgba(0, 0, 0, .6); font-size: 13.5px; }
+.bubble b { font: 600 13px var(--display); letter-spacing: .03em; color: var(--accent); }
+.bubble p { margin: 5px 0 10px; }
+.bubble-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.bubble-actions .btn { padding: 5px 9px; font-size: 12.5px; }
+
+/* Unter dem Büro: links die Fragen, rechts, was dabei herauskommt */
+.intro { display: grid; gap: 44px; padding: 56px 0 72px; }
+.intro h2 { margin: 0 0 14px; font-size: 24px; font-weight: 600; }
+.intro h3 { margin: 30px 0 6px; font-size: 16px; font-weight: 600; color: var(--muted); }
+.asks ul { margin: 0; padding: 0; list-style: none; }
+.asks li { display: grid; grid-template-columns: 20px 118px 1fr; gap: 12px; align-items: baseline; padding: 11px 0; border-top: 1px solid var(--line); }
+.asks li .ico { width: 18px; height: 18px; align-self: start; margin-top: 3px; color: var(--accent); }
+.asks li b { font-weight: 500; color: var(--muted); }
+.sample { align-self: start; margin: 0; padding: 22px 24px; border-radius: 6px; background: var(--card-2); }
+.sample figcaption { margin-bottom: 14px; color: var(--muted); font-size: 14px; }
+.sample-top { display: flex; align-items: center; gap: 26px; }
+.sample .ring { flex: none; width: 128px; height: 128px; }
+.sample dl { flex: 1; margin: 0; }
+.sample dl div { display: flex; justify-content: space-between; padding: 5px 0; }
+.sample dd { margin: 0; font: 700 18px/1.3 var(--display); }
+.sample-list { margin: 18px 0; padding: 0; list-style: none; }
+.sample-list li { display: grid; grid-template-columns: 76px 1fr; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line-hi); }
+.sample p { margin: 0; color: #a9b8d3; font-size: 14px; }
+
+/* Solange ein Protokoll da ist, gehört ihm die Wand. Mit Report bleibt nur die Eingabezeile */
+.wall-in:has(.progress.show) h1, .wall-in:has(.progress.show) .sub, .scanning .quiet, .scanning .intro { display: none; }
+.has-report .start h1, .has-report .start .sub, .has-report .quiet, .has-report .intro, .has-report .stage { display: none; }
+.has-report .wall-in { max-width: 720px; }
+.has-report .under .adv { flex: 1; } .has-report .adv-body { position: static; margin-top: 10px; box-shadow: none; }      /* schiebt den Report nach unten, statt seine Knöpfe zu verdecken */
+
+@media (min-width: 900px) {
+  body:not(.has-report) .wall { position: absolute; z-index: 2; inset: 0 0 auto; height: var(--wall, 400px); padding: 0 20px; pointer-events: none; }
+  body:not(.has-report) .wall-in { display: flex; flex-direction: column; justify-content: center; max-width: 1240px; height: 100%; padding-bottom: 24px; }
+  body:not(.has-report) .wall-in > * { width: 50%; pointer-events: auto; }
+  .start h1 { font-size: clamp(38px, 3.9vw, 54px); }
+  .start .sub { font-size: 18px; }
+  .intro { grid-template-columns: minmax(0, 1fr) 420px; gap: 80px; }
+}
+@media (max-width: 899px) { .sample { order: -1; } }
+@media (max-width: 600px) {
+  /* Kopf in einer Zeile, Datenschutz steht im Fuss */
+  header.site .links { flex-basis: auto; margin-left: auto; }
+  header.site .links a { padding: 6px 8px; }
+  header.site .links a[href="datenschutz.html"] { display: none; }
+  .quiet span { display: none; }      /* in einer Zeile mit den Optionen, damit das Büro ins Bild passt */
+  .search .btn { min-width: 96px; padding: 12px 14px; }
+  .asks li { grid-template-columns: 20px 1fr; gap: 2px 12px; }
+  .asks li .ico { grid-row: 1 / 3; }
+  .asks li b { font-size: 13.5px; }
+  .sample { padding: 20px 18px; } .sample .ring { width: 104px; height: 104px; } .sample-top { gap: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .search:has(#scan-btn:disabled)::after { animation: none; width: 100%; } }
+@media print { .intro { display: none !important; } body:not(.has-report) { background: #fff; } }

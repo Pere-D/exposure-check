@@ -5,11 +5,13 @@
    schütteln, werfen und befehligen. Wer geworfen wird, fliegt aus der Bühne hinaus über die ganze Seite: Fliegende Figuren
    zeichnet eine durchsichtige Ebene über dem Fenster, die keine Klicks abfängt. Ab und zu büxt auch einer von selbst aus. Reine Darstellung: die Bühne bekommt Ereignisse vom Sammler (Phasen, Zeilen, Hosts,
    Adressen) und liefert zwei Dinge zurück: gate() hält die Prüfung an, solange pausiert ist, turbo() meldet, ob doppelt
-   so viele DNS-Abfragen parallel laufen sollen. */
+   so viele DNS-Abfragen parallel laufen sollen.
+   Breite Fenster (opts.wide): die Bühne füllt die ganze Breite, die Wand hinter dem Büro trägt links Titel und Eingabe (HTML)
+   und rechts die Karte. st.mx und st.mw sind linker Rand und Breite der Karte, st.u vergrössert das Büro mit dem Fenster. */
 (function (root) {
   "use strict";
   var WORLD = root.ECWorld;
-  var C = { dot: "#22324f", dotHi: "#5d7bb0", accent: "#3ee6d2", ink: "#dce6f7", muted: "#8494b4", line: "#1c2943", bg: "#070d18",
+  var C = { dot: "#22324f", dotHi: "#5d7bb0", accent: "#3ee6d2", ink: "#dce6f7", muted: "#8494b4", line: "#1c2943", bg: "#070d18", wall: "#070d18",
             critical: "#ff4d6a", high: "#ff8a3d", medium: "#ffc83d", low: "#6aa8ff", info: "#3ee6d2", ok: "#37e39b",
             shell: "#16233c", head: "#1b2a47", visor: "#050910", chair: "#0f182c", chairLine: "#273b62", desk: "#1a2744", deskEdge: "#0e1730" };
   var GRADE = { A: "#37e39b", B: "#a3e635", C: "#ffc83d", D: "#ff8a3d", F: "#ff4d6a" };
@@ -73,7 +75,7 @@
     var HOME = { lon: 8, lat: 12, z: 1 };
     // Drei Reihen von Arbeitsplätzen, hinten klein und blass, vorne gross. y: Sitzfläche relativ zum Kartenrand.
     var ROWS = [{ y: 104, s: 0.68, a: 0.62 }, { y: 196, s: 0.88, a: 0.82 }, { y: 300, s: 1.1, a: 1 }];
-    var st = { w: 0, mh: 0, fh: 322, dpr: 1, t: 0, active: false, paused: false, turbo: false, phase: null, domain: "", hosts: 0, hostPop: 0, rules: null,
+    var st = { w: 0, mh: 0, fh: 322, wide: false, mx: 0, mw: 0, ix: 10, iw: 0, u: 1, fs: 1.2, dpr: 1, t: 0, active: false, paused: false, turbo: false, phase: null, domain: "", hosts: 0, hostPop: 0, rules: null,
                cam: { lon: HOME.lon, lat: HOME.lat, z: 1 }, target: { lon: HOME.lon, lat: HOME.lat, z: 1 }, pings: [], byIp: {}, hostOf: {}, perCc: {},
                steps: {}, stats: {}, feeds: {}, teamDone: {}, toasts: [], fx: [], fin: null, held: null, lift: null, open: null, hover: null, missed: false,
                samples: [], shake: 0, escape: 22 };
@@ -90,28 +92,36 @@
     function size() {
       var w = canvas.clientWidth || canvas.parentNode.clientWidth || 600;
       st.dpr = Math.min(2, root.devicePixelRatio || 1);
-      st.w = w; st.mh = clamp(Math.round(w * 0.36), 140, 270);
+      st.w = w; st.wide = !!(opts.wide && opts.wide());
+      if (st.wide) {
+        // Wand und Büro teilen sich die Fensterhöhe, damit beides ohne Scrollen zu sehen ist
+        var total = clamp((root.innerHeight || 800) - 88, 640, 960), inner = Math.min(1240, w - 40);
+        st.mh = clamp(Math.round(total * 0.48), 350, 440); st.u = clamp((total - st.mh) / 322, 0.86, 1.45); st.fh = Math.round(322 * st.u);
+        st.mx = Math.round((w - inner) / 2 + inner * 0.54); st.mw = w - st.mx - 24; st.ix = Math.round((w - inner) / 2) + 6; st.iw = inner;
+      } else { st.mh = clamp(Math.round(w * 0.36), 140, 270); st.u = 1; st.fh = 322; st.mx = 0; st.mw = w; st.ix = 10; st.iw = w - 20; }
+      st.fs = 1.2 * Math.max(1, st.u);
+      (opts.host || canvas.parentNode).style.setProperty("--wall", st.mh + "px");
       canvas.width = Math.round(w * st.dpr); canvas.height = Math.round((st.mh + st.fh) * st.dpr);
       canvas.style.height = (st.mh + st.fh) + "px";
       layout(); placeBubble();
       if (still) draw();
     }
     function project(lon, lat) {
-      var k = st.w / 360 * st.cam.z;
-      return [st.w / 2 + (lon - st.cam.lon) * k, st.mh / 2 + (st.cam.lat - lat) * k];
+      var k = st.mw / 360 * st.cam.z;
+      return [st.mx + st.mw / 2 + (lon - st.cam.lon) * k, st.mh / 2 + (st.cam.lat - lat) * k];
     }
     function layout() {
       var idx = 0, old = bots, perTeam = {};
       bots = [];
       ROWS.forEach(function (row, r) {
-        var gap = 76 * row.s, n = clamp(Math.floor((st.w - 12) / gap), 3, 14), x0 = (st.w - n * gap) / 2;
+        var s = row.s * st.u, gap = 76 * s, n = clamp(Math.floor((st.w - 12) / gap), 3, st.wide ? 30 : 14), x0 = (st.w - n * gap) / 2;
         for (var i = 0; i < n; i++) {
-          var seed = hash("b" + idx), team = idx < 4 ? TEAMS[idx] : TEAMS[(idx * 3 + r) % TEAMS.length];
+          var seed = hash("b" + idx) * 97 % 1, team = idx < 4 ? TEAMS[idx] : TEAMS[(idx * 3 + r) % TEAMS.length];
           perTeam[team.id] = (perTeam[team.id] || 0) + 1;
-          bots.push({ i: idx, row: r, team: team, slot: perTeam[team.id] - 1, s: row.s, seed: seed,
+          bots.push({ i: idx, row: r, team: team, slot: perTeam[team.id] - 1, s: s, seed: seed,
                       name: NAMES[idx % NAMES.length] + (idx >= NAMES.length ? " " + (Math.floor(idx / NAMES.length) + 1) : ""),
-                      sx: x0 + gap * (i + 0.5) + (r === 1 ? gap * 0.18 : 0), sy: st.mh + row.y, mode: "sit", pos: { x: 0, y: 0 }, tgt: { x: 0, y: 0 },
-                      vel: { x: 0, y: 0 }, fs: 1.2, ang: 0, spin: 0, bounce: 0, cheer: 0, bump: 0, act: null, actT: 0, next: 2 + seed * 9,
+                      sx: x0 + gap * (i + 0.5) + (r === 1 ? gap * 0.18 : 0), sy: st.mh + row.y * st.u, mode: "sit", pos: { x: 0, y: 0 }, tgt: { x: 0, y: 0 },
+                      vel: { x: 0, y: 0 }, fs: st.fs, ang: 0, spin: 0, bounce: 0, cheer: 0, bump: 0, act: null, actT: 0, next: 2 + seed * 9,
                       mug: seed > 0.35, plant: seed < 0.18, chill: CHILL[(idx * 5 + r * 2 + Math.floor(seed * 2)) % CHILL.length], chillAt: -seed * 20, chillNext: 12 + seed * 18,
                       flick: 0, turn: 0, dir: 1, say: "", sayT: 0 });
           idx++;
@@ -125,7 +135,7 @@
       if (bubble) bubble.classList.add("hidden");
     }
     function seatHead(b) { return { x: b.sx, y: b.sy - 54 * b.s }; }
-    function floorY() { return st.mh + st.fh - 46; }            // Kopfhöhe einer Figur, die vorne auf dem Boden steht
+    function floorY() { return st.mh + st.fh - 38 * st.fs; }            // Kopfhöhe einer Figur, die vorne auf dem Boden steht
     function activeTeam() { return st.active && st.phase ? teamOf(st.phase) : null; }
     // Arbeitet gerade: alle ausser den paar Faulen, solange die Prüfung läuft und nicht pausiert ist
     function working(b) { return st.active && !st.paused && !st.fin && !b.lazy; }
@@ -134,14 +144,14 @@
       if (!st.pings.length) { st.target = { lon: HOME.lon, lat: HOME.lat, z: 1 }; return; }
       var a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
       st.pings.forEach(function (p) { a = Math.min(a, p.lon); b = Math.max(b, p.lon); c = Math.min(c, p.lat); d = Math.max(d, p.lat); });
-      var z = Math.min(360 / ((b - a) * 1.5 + 34), (st.mh / (st.w / 360)) / ((d - c) * 1.6 + 16));
+      var z = Math.min(360 / ((b - a) * 1.5 + 34), (st.mh / (st.mw / 360)) / ((d - c) * 1.6 + 16));
       st.target = { lon: (a + b) / 2, lat: (c + d) / 2 - 2 / clamp(z, 1, 4.6), z: clamp(z, 1, 4.6) };
     }
 
     // ------------------------------------------------------------- Effekte: Datenpakete, Staub, Häkchen
     function stepX(phase) {
-      var i = STEPS.map(function (s) { return s[0]; }).indexOf(phase), slot = (st.w - 20) / STEPS.length;
-      return 10 + slot * Math.max(0, i) + (st.w >= 600 ? 8 : slot / 2);
+      var i = STEPS.map(function (s) { return s[0]; }).indexOf(phase), slot = st.iw / STEPS.length;
+      return st.ix + slot * Math.max(0, i) + (st.wide ? 0 : st.w >= 600 ? 8 : slot / 2);
     }
     function teamDone(team, phase) {
       if (!team) return;
@@ -186,12 +196,12 @@
     // ------------------------------------------------------------- Karte
     function drawMap(dt) {
       var close = st.cam.z >= 1.9, land = close ? fine : coarse;
-      var k = st.w / 360 * st.cam.z, r = close ? clamp(0.5 + 0.3 * st.cam.z, 1.1, 1.9) : clamp(0.75 + 0.32 * st.cam.z, 1, 1.5);
-      var beam = st.fin && st.fin.t < 0.7 ? (st.fin.t / 0.6) * (st.w + 80) - 40 : -999;
-      var sweep = still || st.active || st.pings.length || st.fin ? beam : ((st.t / 7) % 1.25 - 0.12) * st.w;
+      var k = st.mw / 360 * st.cam.z, mid = st.mx + st.mw / 2, r = close ? clamp(0.5 + 0.3 * st.cam.z, 1.1, 1.9) : clamp(0.75 + 0.32 * st.cam.z, 1, 1.5);
+      var beam = st.fin && st.fin.t < 0.7 ? st.mx + (st.fin.t / 0.6) * (st.mw + 80) - 40 : -999;
+      var sweep = still || st.active || st.pings.length || st.fin ? beam : st.mx + ((st.t / 7) % 1.25 - 0.12) * st.mw;
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, st.w, st.mh); ctx.clip();
       for (var i = 0; i < land.length; i++) {
-        var x = st.w / 2 + (land[i][0] - st.cam.lon) * k, y = st.mh / 2 + (st.cam.lat - land[i][1]) * k;
+        var x = mid + (land[i][0] - st.cam.lon) * k, y = st.mh / 2 + (st.cam.lat - land[i][1]) * k;
         if (x < -4 || x > st.w + 4 || y < -4 || y > st.mh + 4) continue;
         var near = Math.abs(x - sweep) < 46, tw = !still && Math.sin(st.t * 1.3 + land[i][2] * 40) > 0.985;
         ctx.fillStyle = near ? C.dotHi : tw ? C.accent : C.dot;
@@ -201,6 +211,15 @@
         var g = ctx.createLinearGradient(sweep - 60, 0, sweep, 0);
         g.addColorStop(0, "rgba(62,230,210,0)"); g.addColorStop(1, "rgba(62,230,210,.18)");
         ctx.fillStyle = g; ctx.fillRect(sweep - 60, 0, 60, st.mh);
+      }
+      // Links steht der Text an der Wand: die Karte läuft dort aus
+      if (st.wide) {
+        var fade = ctx.createLinearGradient(st.mx - 40, 0, st.mx + 90, 0);
+        fade.addColorStop(0, C.wall); fade.addColorStop(1, "rgba(7,13,24,0)");
+        ctx.fillStyle = C.wall; ctx.fillRect(0, 0, st.mx - 39, st.mh); ctx.fillStyle = fade; ctx.fillRect(st.mx - 40, 0, 130, st.mh);
+        var top = ctx.createLinearGradient(0, 0, 0, 70);      // oben geht die Wand ohne Kante in den Seitenkopf über
+        top.addColorStop(0, C.wall); top.addColorStop(1, "rgba(7,13,24,0)");
+        ctx.fillStyle = top; ctx.fillRect(st.mx, 0, st.w - st.mx, 70);
       }
       // Verbindungen wachsen vom ersten Treffer aus
       var first = st.pings[0];
@@ -226,10 +245,10 @@
         ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p.sx, py, 3.2, 0, TAU); ctx.fill();
       });
       var labels = 0, placed = [];
-      ctx.font = "500 10px " + FONT; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+      ctx.font = "500 " + (st.wide ? 12 : 10) + "px " + FONT; ctx.textBaseline = "middle"; ctx.textAlign = "left";
       st.pings.slice().sort(function (a, b) { return SEV.indexOf(b.sev) - SEV.indexOf(a.sev) || b.born - a.born; }).forEach(function (p) {
         if (labels >= 6 || st.fin || st.cam.z < 1.3 || !p.label || st.t < p.born || p.sx < 0 || p.sx > st.w || p.sy < 26 || p.sy > st.mh - 26) return;
-        var text = p.label + (p.port ? " :" + p.port : ""), tw = ctx.measureText(text).width, lx = clamp(p.sx + 9, 4, st.w - tw - 10), ly = clamp(p.sy - 11, 36, st.mh - 34);
+        var text = p.label + (p.port ? " :" + p.port : ""), tw = ctx.measureText(text).width, lx = clamp(p.sx + 9, st.mx + 4, st.w - tw - 10), ly = clamp(p.sy - 11, 36, st.mh - 34);
         if (placed.some(function (q) { return Math.abs(q[1] - ly) < 15 && lx < q[0] + q[2] + 6 && q[0] < lx + tw + 6; })) return;
         placed.push([lx, ly, tw]);
         ctx.fillStyle = "rgba(7,13,24,.86)"; ctx.fillRect(lx - 3, ly - 7, tw + 6, 14);
@@ -238,22 +257,24 @@
       ctx.restore();
     }
     function drawHud(dt) {
-      ctx.fillStyle = "rgba(7,13,24,.8)"; ctx.fillRect(0, 0, st.w, 26);
-      ctx.font = "500 11px " + FONT; ctx.textBaseline = "top"; ctx.textAlign = "left";
+      var idle = !st.active && !st.fin && !st.paused, hx = st.wide ? st.mx : 10, hy = st.wide ? 14 : 9;
+      if (!st.wide) { ctx.fillStyle = "rgba(7,13,24,.8)"; ctx.fillRect(0, 0, st.w, 26); }
+      ctx.font = "500 " + (st.wide ? 12 : 11) + "px " + FONT; ctx.textBaseline = "top"; ctx.textAlign = "left";
       var left = st.fin ? "Auswertung" : st.paused ? "Pausiert. Einen Analysten hochheben, um weiterzumachen." : st.active ? "› " + (PHASES[st.phase] || "Prüfung läuft") + (st.turbo ? " (Turbo)" : "") :
-        st.w < 440 ? "Tipp: Analysten antippen" : "Bereit. Tipp: Heb einen Analysten hoch, schüttle ihn oder wirf ihn aus der Box.";
-      ctx.fillStyle = st.paused ? C.medium : C.accent; ctx.fillText(left, 10, 9);
-      if ((st.active || st.pings.length) && st.w >= 520) {
+        st.w < 440 ? "Tipp: Analysten antippen" : "Tipp: Heb einen Analysten hoch oder wirf ihn über die Seite.";
+      ctx.fillStyle = st.paused ? C.medium : idle ? C.muted : C.accent;
+      if (st.wide && idle) { ctx.textAlign = "right"; ctx.fillText(left, st.w - 24, st.mh - 24); ctx.textAlign = "left"; } else ctx.fillText(left, hx, hy);
+      if ((st.active || st.pings.length) && st.mw >= 520) {
         var cc = {}; st.pings.forEach(function (p) { cc[p.cc] = 1; });
         var n = Object.keys(cc).length, right = st.hosts + " Hosts · " + st.pings.length + " Adressen" + (n ? " · " + n + (n === 1 ? " Land" : " Länder") : "");
         st.hostPop = Math.max(0, st.hostPop - dt * 3);
-        ctx.fillStyle = st.hostPop > 0 ? C.accent : C.muted; ctx.textAlign = "right"; ctx.fillText(right, st.w - 10, 9); ctx.textAlign = "left";
+        ctx.fillStyle = st.hostPop > 0 ? C.accent : C.muted; ctx.textAlign = "right"; ctx.fillText(right, st.w - (st.wide ? 24 : 10), hy); ctx.textAlign = "left";
       }
       if (!st.active && !st.fin && !Object.keys(st.steps).length) return;
       // Schritt-Anzeige am unteren Kartenrand: offen, läuft, erledigt
       var wide = st.w >= 600, y = st.mh - 14;
       ctx.fillStyle = "rgba(7,13,24,.82)"; ctx.fillRect(0, st.mh - 27, st.w, 27);
-      ctx.font = "500 10px " + FONT; ctx.textBaseline = "middle";
+      ctx.font = "500 " + (st.wide ? 12 : 10) + "px " + FONT; ctx.textBaseline = "middle";
       STEPS.forEach(function (sp) {
         var s = st.steps[sp[0]], x = stepX(sp[0]), col = s && s.state === "done" ? C.ok : s && s.state === "run" ? C.accent : "#3a4c72";
         if (s && s.state === "skip") col = "#2a3a5c";
@@ -272,13 +293,14 @@
       // Meldung, wenn ein Schritt fertig ist: steigt aus der Schritt-Anzeige auf und verblasst
       ctx.font = "600 11px " + FONT; ctx.textBaseline = "middle"; ctx.textAlign = "center";
       st.toasts = st.toasts.filter(function (m) { return st.t - m.at < 2.2 && !st.fin; });
+      var tx = st.mx + st.mw / 2;
       st.toasts.forEach(function (m, n) {
         var age = st.t - m.at, k = still ? 0.5 : age / 2.2, ty = st.mh - 44 - (st.toasts.length - 1 - n) * 22 - easeOut(age / 0.4) * 6;
         var text = "✓ " + m.text, tw = ctx.measureText(text).width + 22;
         ctx.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : Math.min(1, age / 0.15);
-        ctx.fillStyle = "rgba(7,13,24,.92)"; rr(ctx, st.w / 2 - tw / 2, ty - 10, tw, 20, 10); ctx.fill();
+        ctx.fillStyle = "rgba(7,13,24,.92)"; rr(ctx, tx - tw / 2, ty - 10, tw, 20, 10); ctx.fill();
         ctx.strokeStyle = m.color; ctx.lineWidth = 1; ctx.stroke();
-        ctx.fillStyle = m.color; ctx.fillText(text, st.w / 2, ty + 0.5);
+        ctx.fillStyle = m.color; ctx.fillText(text, tx, ty + 0.5);
         ctx.globalAlpha = 1;
       });
       ctx.textAlign = "left";
@@ -570,8 +592,8 @@
     // Figur ausserhalb des Stuhls: festgehalten, schwebend, im Flug, benommen, auf dem Rückweg
     function moveFree(b, dt) {
       var sh = seatHead(b), fl = floorY(), k;
-      if (b.mode === "held") { b.ang += (clamp(-b.pvx * 0.0022, -1.1, 1.1) - b.ang) * Math.min(1, dt * 9); b.pvx *= 1 - Math.min(1, dt * 6); b.fs += (1.2 - b.fs) * Math.min(1, dt * 10); }
-      else if (b.mode === "hover") { var e = still ? 1 : Math.min(1, dt * 9); b.pos.x += (b.tgt.x - b.pos.x) * e; b.pos.y += (b.tgt.y - b.pos.y) * e; b.ang *= 1 - Math.min(1, dt * 5); b.fs += (1.2 - b.fs) * e; }
+      if (b.mode === "held") { b.ang += (clamp(-b.pvx * 0.0022, -1.1, 1.1) - b.ang) * Math.min(1, dt * 9); b.pvx *= 1 - Math.min(1, dt * 6); b.fs += (st.fs - b.fs) * Math.min(1, dt * 10); }
+      else if (b.mode === "hover") { var e = still ? 1 : Math.min(1, dt * 9); b.pos.x += (b.tgt.x - b.pos.x) * e; b.pos.y += (b.tgt.y - b.pos.y) * e; b.ang *= 1 - Math.min(1, dt * 5); b.fs += (st.fs - b.fs) * e; }
       else if (b.mode === "fly") {
         b.vel.y += 1500 * dt; b.pos.x += b.vel.x * dt; b.pos.y += b.vel.y * dt; b.ang += b.spin * dt;
         // Wände sind die Fensterränder, nicht die Bühne. Wer neben der Bühne herunterfällt, landet am unteren Fensterrand.
@@ -606,7 +628,7 @@
         b.pos.x = b.from.x + (sh.x - b.from.x) * k; b.pos.y = b.from.y + (sh.y - b.from.y) * k * k - Math.sin(k * Math.PI) * (b.arc || 0);
         b.fs = b.from.s + (b.s - b.from.s) * k;
         b.ang *= 1 - Math.min(1, dt * 10);
-        if (b.dropT >= 1) { b.mode = "sit"; b.bounce = 1; b.ang = 0; b.arc = 0; b.fs = 1.2; }
+        if (b.dropT >= 1) { b.mode = "sit"; b.bounce = 1; b.ang = 0; b.arc = 0; b.fs = st.fs; }
       }
     }
     function wall(b) { if (Math.abs(b.vel.x) + Math.abs(b.vel.y) > 500) { st.shake = Math.max(st.shake, 0.12); dust(b.pos.x, b.pos.y, 5, "#8494b4"); } }
@@ -652,10 +674,10 @@
     // ------------------------------------------------------------- Finale: Auswertung, Note als Stempel, Büro dreht sich um
     function drawFinale(dt) {
       var f = st.fin; f.t += dt;
-      var cx = st.w / 2, cy = st.mh / 2 + 2, col = GRADE[f.grade] || C.muted, R = Math.min(60, st.mh * 0.28);
+      var cx = st.mx + st.mw / 2, cy = st.mh / 2 + 2, col = GRADE[f.grade] || C.muted, R = Math.min(st.wide ? 92 : 60, st.mh * 0.28);
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, st.w, st.mh); ctx.clip();
       var dimK = clamp((f.t - 0.35) / 0.4, 0, 1);
-      ctx.fillStyle = "rgba(6,10,18," + (0.86 * dimK) + ")"; ctx.fillRect(0, 26, st.w, st.mh - 26);
+      ctx.fillStyle = "rgba(6,10,18," + (0.86 * dimK) + ")"; ctx.fillRect(st.mx, st.wide ? 0 : 26, st.w - st.mx, st.mh);
       if (f.t < 0.75) {                                              // Auswertung: Balken mit Zählern
         ctx.globalAlpha = 1 - clamp((f.t - 0.5) / 0.25, 0, 1);
         ctx.font = "600 12px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = C.accent;
@@ -697,9 +719,10 @@
       }
       // Schlechte Note: roter Rand, der langsam atmet
       if (!f.good && f.grade && f.t > hit) {
-        var v = ctx.createRadialGradient(cx, cy, st.mh * 0.4, cx, cy, st.w * 0.7);
-        v.addColorStop(0, "rgba(255,77,106,0)"); v.addColorStop(1, "rgba(255,77,106," + (0.12 + 0.06 * Math.sin(f.t * 4)) + ")");
-        ctx.fillStyle = v; ctx.fillRect(0, 26, st.w, st.mh - 26);
+        var v = ctx.createRadialGradient(cx, cy, st.mh * (st.wide ? 0.2 : 0.4), cx, cy, st.wide ? st.mw * 0.6 : st.w * 0.7), glow = "rgba(255,77,106," + (0.12 + 0.06 * Math.sin(f.t * 4)) + ")";
+        v.addColorStop(0, "rgba(255,77,106,0)"); v.addColorStop(st.wide ? 0.45 : 1, glow);
+        if (st.wide) v.addColorStop(1, "rgba(255,77,106,0)");             // neben der Eingabe läuft das Rot aus
+        ctx.fillStyle = v; ctx.fillRect(0, st.wide ? 0 : 26, st.w, st.mh);
       }
       ctx.restore(); ctx.textAlign = "left";
     }
@@ -996,8 +1019,12 @@
 
     size();
     if (root.ResizeObserver) {
-      var lastW = st.w;
-      new root.ResizeObserver(function () { var w = canvas.clientWidth; if (w && Math.abs(w - lastW) > 1) { lastW = w; size(); } }).observe(canvas.parentNode);
+      var lastW = st.w, lastH = root.innerHeight;
+      var check = function () {
+        var w = canvas.clientWidth, h = root.innerHeight;
+        if (w && (Math.abs(w - lastW) > 1 || st.wide && Math.abs(h - lastH) > 1)) { lastW = w; lastH = h; size(); }
+      };
+      new root.ResizeObserver(check).observe(canvas.parentNode); root.addEventListener("resize", check);
     } else root.addEventListener("resize", size);
     if (still) draw(); else root.requestAnimationFrame(frame);
     return { begin: begin, on: on, end: end, gate: gate, turbo: function () { return st.turbo; }, state: state, close: close };

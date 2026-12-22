@@ -7,7 +7,7 @@
     "referrer-policy", "permissions-policy", "server", "x-powered-by"];
   var MAX_DOMAINS = 15, MAX_IMPORT = 5 * 1024 * 1024, TRIAGE_KEY = "ec-triage-v1", FAV_KEY = "ec-icons-v1";
   var $ = function (s) { return document.querySelector(s); };
-  var stage = null;
+  var stage = null, wide = window.matchMedia("(min-width: 900px)");      // ab hier hängen Titel und Eingabe an der Wand (start.css)
   var state = { rules: null, result: null, sums: null, portfolio: {}, base: {}, view: {}, saved: true,
     platform: /Win/i.test(navigator.platform || navigator.userAgent) ? "win" : "mac", deep: false };
 
@@ -267,8 +267,9 @@
     try { history.replaceState(null, "", location.pathname + "#d=" + encodeURIComponent(domains.join(","))); } catch (e) { /* egal */ }   // Hash geht nicht an den Server
     btn.disabled = true;
     document.body.classList.remove("has-report");            // Bühne wieder zeigen
+    document.body.classList.add("scanning");                 // Titel weicht dem Protokoll
     logEl.textContent = ""; bar.style.width = "3%"; progress.classList.add("show");
-    if (stage && progress.scrollIntoView) progress.scrollIntoView({ behavior: "smooth", block: "start" });     // Fortschritt und Büro ins Bild
+    if (stage && form.scrollIntoView) (wide.matches ? form.closest(".start") : form).scrollIntoView({ behavior: "smooth", block: "start" });     // Fortschritt und Büro ins Bild
     reportEl.classList.add("hidden"); step2.classList.add("hidden"); actions.classList.add("hidden");
     var single = domains.length === 1, t0 = Date.now(), last = null, failed = 0;
     portfolioEl.open = !single;                              // nach einer einzelnen Prüfung steht der Report im Vordergrund
@@ -301,6 +302,7 @@
       log("Fehler: " + (e && e.message ? e.message : e), "err");
     } finally {
       btn.disabled = false; btn.textContent = "Prüfen";
+      document.body.classList.remove("scanning");
       if (state.result) document.body.classList.add("has-report");
     }
   }
@@ -556,7 +558,7 @@
   loadSums().then(function () { if (state.result) renderStep2(); });
   // Bühne: reine Zugabe. Fehlt sie oder scheitert sie, läuft die Prüfung unverändert.
   try {
-    stage = window.ECStage.create({ canvas: $("#stage-canvas"), bubble: $("#bot-bubble"),
+    stage = window.ECStage.create({ canvas: $("#stage-canvas"), bubble: $("#bot-bubble"), host: form.closest(".start"), wide: function () { return wide.matches; },
       onChange: function (s) { if (btn.disabled) btn.textContent = s.paused ? "Pausiert" : "Prüfe ..."; } });
     window.ecStage = stage;
   } catch (e) { stage = null; }
