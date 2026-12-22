@@ -22,6 +22,10 @@ def raw_with_extras(sample_raw):
         ip["vulns"].append(f"CVE-2024-{1000 + i}")
         r["cves"][f"CVE-2024-{1000 + i}"] = {"cvss": 5.0, "epss": 0.001, "kev": False, "summary": EVIL + " long text" * 30}
     r["web"]["example.ch"]["headers"]["server"] = EVIL
+    r["reputation"] = {"breaches": {"ok": True, "list": [{"name": EVIL, "date": "2024-05-01", "count": 1200, "classes": ["Passwords", EVIL], "verified": True}]},
+                       "mail": {"ok": True, "zones": ["SpamCop"], "dead": [EVIL], "ips": [{"ip": "203.0.113.10", "why": EVIL, "lists": ["SpamCop"]}]},
+                       "domains": {"ok": False, "own": [], "lookalikes": []},
+                       "buckets": {"ok": True, "checked": 43, "errors": 0, "found": [{"kind": "gcs", "name": "www.example.ch", "own": True, "access": ["list"]}]}}
     return r
 
 
@@ -83,7 +87,7 @@ def test_web_pdf(site, sample_raw, tmp_path):  # noqa: F811
         pages = pdf(page, web.SHOTS / "20-report.pdf")
         body = text(page)
         for part in ("Muster <b>AG</b>", "Auf einen Blick", "Massnahmenplan", "Findings im Detail", "Offene Ports", "Mögliche Schwachstellen", "E-Mail, DNS und Verschlüsselung",
-                     "Geprüfte Systeme", "Score der letzten Scans", "Veränderung seit", "502 Modbus/TCP", "GEHEIMER GRUND", "So ist der Report zu lesen", "im HTML-Report"):
+                     "Geprüfte Systeme", "Lecks, Blacklists und Cloud-Speicher", "Dateiliste für alle sichtbar", "keine Entwarnung", "Score der letzten Scans", "Veränderung seit", "502 Modbus/TCP", "GEHEIMER GRUND", "So ist der Report zu lesen", "im HTML-Report"):
             assert part in body, part
         assert 8 < pages < 30 and page.locator("#ec-print img").count() == 0
         assert not page.is_visible("#ec-print") and page.is_visible("#report .hero")

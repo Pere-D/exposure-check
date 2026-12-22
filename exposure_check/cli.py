@@ -40,6 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-common", action="store_true", help="Keine gängigen Subdomains ausprobieren")
     s.add_argument("--no-cve", action="store_true", help="CVEs nicht anreichern")
     s.add_argument("--no-lookalikes", action="store_true", help="Keine ähnlichen Domains suchen")
+    s.add_argument("--no-sources", action="store_true", help="Datenlecks, Mail-Blacklists, Schadsoftware-Liste und Cloud-Speicher nicht abfragen")
     s.add_argument("--extra-hosts", default="", help="Zusätzliche Hosts der Domain, kommagetrennt")
     s.add_argument("--extra-ips", default="", help="Zusätzliche öffentliche IPv4-Adressen, kommagetrennt (z. B. Firewall, VPN-Gateway)")
     s.add_argument("--max-hosts", type=int, default=150, help="Maximale Anzahl Hosts (Standard 150)")
@@ -144,7 +145,8 @@ def cmd_scan(args) -> int:
             result = run_scan(domain, rules, mode=mode, use_ct=not args.no_ct, use_common=not args.no_common,
                               extra_hosts=extra_hosts, extra_ips=extra_ips, max_hosts=args.max_hosts, max_web=args.max_web,
                               shodan_key=args.shodan_key, system_dns=args.system_dns, enrich=not args.no_cve,
-                              lookalikes=not args.no_lookalikes and single, scope_file=args.scope, top_ports=args.top_ports,
+                              lookalikes=not args.no_lookalikes and single, sources=not args.no_sources,
+                              scope_file=args.scope, top_ports=args.top_ports,
                               auth_ref=args.auth_ref, allow_foreign_scope=args.allow_foreign_scope, confirm=confirm, log=_log)
         except ValueError as exc:
             _log(f"{domain}: {exc}")

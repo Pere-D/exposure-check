@@ -23,7 +23,7 @@
     line.textContent = text;
     logEl.appendChild(line);
     logEl.scrollTop = logEl.scrollHeight;
-    var steps = ["DNS-Grunddaten", "CT-Logs", "DNS-Auflösung", "DNS- und E-Mail", "Shodan", "Hosting", "CVEs", "Ähnliche"];
+    var steps = ["DNS-Grunddaten", "CT-Logs", "DNS-Auflösung", "DNS- und E-Mail", "Shodan", "Hosting", "CVEs", "Ähnliche", "Datenlecks"];
     steps.forEach(function (s, i) { if (text.indexOf(s) >= 0 && text.indexOf("  ") !== 0) bar.style.width = Math.round(((i + 1) / (steps.length + 1)) * 100) + "%"; });
   }
   function store(key, value) {
@@ -236,7 +236,7 @@
     var extra = single ? parseExtra($("#extra").value, domain) : { hosts: [], ips: [], bad: [] };
     if (extra.bad.length) log("Ignoriert (kein Host dieser Domain, keine öffentliche IPv4, Netz grösser als /27): " + extra.bad.slice(0, 5).join(", "), "err");
     return { ct: $("#opt-ct").checked, common: $("#opt-common").checked, cve: $("#opt-cve").checked,
-             lookalikes: $("#opt-look").checked && single, extraHosts: extra.hosts, extraIps: extra.ips,
+             lookalikes: $("#opt-look").checked && single, sources: $("#opt-src").checked, extraHosts: extra.hosts, extraIps: extra.ips,
              onEvent: stage ? stage.on : null, gate: stage ? stage.gate : null, turbo: stage ? stage.turbo : null };
   }
 
@@ -407,6 +407,7 @@
     } else d.active = null;
     d.related = (Array.isArray(d.related) ? d.related : []).filter(function (x) { return x && H.test(String(x.domain)); }).slice(0, 25)
       .map(function (x) { return { domain: x.domain, certs: Number(x.certs) || 0 }; });
+    d.reputation = ECSources.clean(d.reputation);
     d.triage = {};                       // Markierungen aus fremden Dateien werden nicht übernommen
     d.meta.checks = d.meta.checks && typeof d.meta.checks === "object" ? d.meta.checks : {};
     d.meta.sources = d.meta.sources && typeof d.meta.sources === "object" ? d.meta.sources : {};

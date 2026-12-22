@@ -55,10 +55,22 @@ def handle(route):
         icon = parse_qs(url.query)["url"][0] in ("https://example.ch", "https://exarnple.ch")
         route.fulfill(status=200 if icon else 404, content_type="image/svg+xml",
                       body='<svg xmlns="http://www.w3.org/2000/svg" width="{0}" height="{0}"><rect width="100%" height="100%" fill="#e2582b"/></svg>'.format(64 if icon else 16))
+    elif host == "raw.githubusercontent.com" and "hagezi" in path:
+        fulfill(route, None, text=M.TIF)
+    elif host == "haveibeenpwned.com":
+        fulfill(route, [b for b in M.BREACHES if b["Domain"] == parse_qs(url.query)["Domain"][0]])
+    elif host == "storage.googleapis.com":
+        status, data = M.gcs(path)
+        fulfill(route, data, status)
     elif host == "api.first.org":
         fulfill(route, M.epss(parse_qs(url.query)["cve"][0].split(",")))
     else:
         route.abort()
+
+
+def expected(m):
+    """Chrome meldet jede 403- und 404-Antwort. Bei Cloud-Speichern und Website-Icons heisst das nur: gesperrt oder nicht vorhanden."""
+    return "Failed to load resource" in m.text and m.location.get("url", "").startswith(("https://storage.googleapis.com/", "https://t1.gstatic.com/"))
 
 
 def mock(page):
@@ -118,8 +130,7 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
         ctx = browser.new_context(viewport={"width": 1280, "height": 900}, accept_downloads=True)
         page = ctx.new_page()
-        # auch CSP-Verstösse. Fehlende Website-Icons meldet der Browser als 404, das ist gewollt.
-        page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "gstatic" not in m.location["url"] else None)
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not expected(m) else None)   # auch CSP-Verstösse
         page.on("pageerror", lambda e: errors.append(str(e)))
         mock(page)
 
@@ -284,6 +295,7 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         assert js["score"]["overall"] == py["score"]["overall"] and js["score"]["grade"] == py["score"]["grade"]
         assert {k: v["score"] for k, v in js["score"]["categories"].items()} == {k: v["score"] for k, v in py["score"]["categories"].items()}
         assert js["dangling"] == py["dangling"] and js["vendors"] == py["vendors"] and js["lookalikes"] == py["lookalikes"]
+        assert js["reputation"] == py["reputation"] and js["reputation"]["mail"]["zones"] == ["SpamCop", "DroneBL"]
         assert js["cves"] == py["cves"] and js["mail"]["dkim"] == py["mail"]["dkim"]
 
         # Reiter wechseln: ein Klick zeigt nur noch diesen Bereich, Pfeiltasten gehen weiter
@@ -291,6 +303,12 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         assert page.is_visible("#plan") and page.is_hidden("#tab-overview") and page.get_attribute(".rtab[data-tab=plan]", "aria-selected") == "true"
         page.keyboard.press("ArrowRight")
         assert page.is_visible("#tab-mail") and page.is_hidden("#tab-plan")
+        page.click(".rtab[data-tab=sources]")
+        leaks, black, cloud = page.inner_text("#leaks"), page.inner_text("#blacklists"), page.inner_text("#buckets")
+        assert "Example Shop" in leaks and "Passwörter" in leaks and "Fake" not in leaks and "Have I Been Pwned" in leaks
+        assert "SpamCop, DroneBL" in black and "exarnple.ch" in black and "Keine brauchbare Antwort von PSBL" in black
+        assert "Dateiliste für alle sichtbar" in cloud and "example-public" in cloud and "exampledata" in cloud and "example-dev" not in cloud
+        page.screenshot(path=str(SHOTS / "1d-report-lecks.png"), full_page=True)
         page.click(".rtab[data-tab=inventory]")
         page.screenshot(path=str(SHOTS / "1b-report-assets.png"), full_page=False)
         page.click(".count-critical")                    # Klick auf eine Zahl unter der Note öffnet die Findings, gefiltert

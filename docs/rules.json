@@ -1839,6 +1839,62 @@
       "title": "Verwaltungsoberfläche aus dem Internet erreichbar",
       "description": "Anmeldeseiten von CMS, Datenbank- oder Server-Verwaltung sind beliebte Ziele für Passwort-Angriffe und Exploits.",
       "recommendation": "Zugriff auf VPN oder feste Quell-Adressen beschränken und MFA erzwingen."
+    },
+    "breach_known": {
+      "severity": "info",
+      "category": "schwachstellen",
+      "title": "Bekanntes Datenleck bei dieser Domain",
+      "description": "Have I Been Pwned führt ein Datenleck, bei dem Benutzerdaten dieses Dienstes gestohlen wurden. Das sagt etwas über die Vergangenheit, nicht über die heutige Sicherheit, und ändert die Note nicht.",
+      "recommendation": "Nachfragen, was die Ursache war und was seither geändert wurde. Betroffene Passwörter dürfen nirgends mehr gelten."
+    },
+    "mail_ip_blocklisted": {
+      "severity": "medium",
+      "category": "dns_mail",
+      "title": "Mailserver steht auf mehreren Spam-Blacklists",
+      "description": "Mindestens zwei unabhängige Blacklists führen eine Adresse, die für diese Domain Mails verschickt. Mails landen dadurch im Spam oder werden abgewiesen. Oft steckt ein gekapertes Postfach oder ein befallenes System dahinter.",
+      "recommendation": "Ursache suchen (gekapertes Postfach, offenes Relay, Schadsoftware), beheben und danach bei den Listen die Austragung beantragen."
+    },
+    "mail_ip_listed_once": {
+      "severity": "info",
+      "category": "dns_mail",
+      "title": "Mailserver steht auf einer einzelnen Spam-Blacklist",
+      "description": "Eine Blacklist führt eine Adresse, die für diese Domain Mails verschickt. Ein einzelner Eintrag kann veraltet oder ein Irrtum sein und zählt nicht für die Note.",
+      "recommendation": "Beobachten und bei Zustellproblemen die Austragung beantragen."
+    },
+    "domain_blocklisted": {
+      "severity": "high",
+      "category": "schwachstellen",
+      "title": "Domain steht auf einer Schadsoftware- oder Phishing-Liste (Ursache nicht verifiziert)",
+      "description": "Der Name wird in einer öffentlichen Liste für Schadsoftware, Phishing oder Betrug geführt. Häufige Ursache ist eine gehackte Website. Ein Fehleintrag ist möglich.",
+      "recommendation": "Website und Subdomain auf fremde Inhalte prüfen, bereinigen und danach die Austragung beantragen."
+    },
+    "lookalike_blocklisted": {
+      "severity": "info",
+      "category": "dns_mail",
+      "title": "Ähnliche Domain steht auf einer Schadsoftware- oder Phishing-Liste",
+      "description": "Eine Domain mit sehr ähnlicher Schreibweise wird in einer öffentlichen Liste für Schadsoftware, Phishing oder Betrug geführt. Das kann ein Angriff auf Mitarbeitende oder Kunden sein. Die Firma ist dafür nicht verantwortlich, darum ändert es die Note nicht.",
+      "recommendation": "Im Mail-Gateway und Webfilter sperren, Mitarbeitende warnen und die Domain dem Registrar oder dem BACS melden."
+    },
+    "bucket_public_write": {
+      "severity": "critical",
+      "category": "netzwerk",
+      "title": "Cloud-Speicher ist für jeden beschreibbar",
+      "description": "Jeder im Internet darf in diesen Speicher Dateien hochladen. Angreifer können Schadsoftware ablegen oder Inhalte der Website austauschen.",
+      "recommendation": "Schreibrechte für «allUsers» sofort entfernen, den Inhalt auf fremde Dateien prüfen und öffentlichen Zugriff auf Projektebene sperren."
+    },
+    "bucket_public_list": {
+      "severity": "medium",
+      "category": "netzwerk",
+      "title": "Cloud-Speicher zeigt jedem seine Dateiliste",
+      "description": "Jeder im Internet kann abrufen, welche Dateien in diesem Speicher liegen. Bei einer öffentlichen Website kann das gewollt sein, oft liegen aber auch interne Dateien darin.",
+      "recommendation": "Prüfen, ob alles darin öffentlich sein darf. Das Recht zum Auflisten entfernen und nur einzelne Dateien freigeben."
+    },
+    "bucket_guess_open": {
+      "severity": "info",
+      "category": "netzwerk",
+      "title": "Offener Cloud-Speicher mit passendem Namen (Zuordnung unbestätigt)",
+      "description": "Ein öffentlich zugänglicher Speicher trägt den Namen der Firma. Der Name wurde geraten, der Speicher kann auch jemand anderem gehören. Darum zählt er nicht für die Note.",
+      "recommendation": "Klären, ob der Speicher zur Firma gehört. Falls ja, den öffentlichen Zugriff entfernen."
     }
   },
   "dkim_selectors": [
@@ -1991,7 +2047,9 @@
     "CSP": "Regelwerk einer Webseite, das eingeschleusten Schadcode im Browser blockiert.",
     "DNSSEC / CAA": "Schutz der DNS-Einträge vor Manipulation bzw. Einschränkung, wer Zertifikate ausstellen darf.",
     "CDN": "Vorgelagertes Netz eines Anbieters (z. B. Cloudflare). Dessen Adressen werden nicht dem geprüften Unternehmen angelastet.",
-    "Subdomain-Takeover": "Eine Subdomain zeigt auf einen gekündigten Cloud-Dienst. Wer den Dienst neu registriert, kontrolliert die Subdomain."
+    "Subdomain-Takeover": "Eine Subdomain zeigt auf einen gekündigten Cloud-Dienst. Wer den Dienst neu registriert, kontrolliert die Subdomain.",
+    "Blacklist (DNSBL)": "Öffentliche Liste von Adressen, die Spam oder Schadsoftware verschickt haben. Viele Mailserver weisen gelistete Absender ab.",
+    "Bucket": "Ordner in einem Cloud-Speicher wie Google Cloud Storage oder AWS S3. Falsch eingestellt ist er für das ganze Internet offen."
   },
   "takeover_providers": [
     "azurewebsites.net",
@@ -2234,6 +2292,19 @@
           "A.5.7"
         ],
         "iec": []
+      },
+      "access": {
+        "ikt": [
+          "PR.AC-4"
+        ],
+        "csf": [
+          "PR.AA-05"
+        ],
+        "iso": [
+          "A.5.15",
+          "A.5.23"
+        ],
+        "iec": []
       }
     },
     "map": [
@@ -2302,6 +2373,14 @@
         "disclosure"
       ],
       [
+        "^(breach_|domain_blocklisted|mail_ip_)",
+        "incident"
+      ],
+      [
+        "^bucket_",
+        "access"
+      ],
+      [
         "",
         "web"
       ]
@@ -2341,6 +2420,10 @@
       [
         "^(csp_weak|ns_same_network)",
         "L"
+      ],
+      [
+        "^bucket_",
+        "S"
       ],
       [
         "",
@@ -2923,7 +3006,9 @@
     "^eol_product$",
     "^subdomain_takeover$",
     "^ip_blocklisted$",
-    "^third_party_exposed$"
+    "^third_party_exposed$",
+    "^mail_ip_blocklisted$",
+    "^domain_blocklisted$"
   ],
   "cdn_asn_patterns": [
     "^CLOUDFLARE",
@@ -2977,6 +3062,14 @@
       [
         "^(exposed_repo|exposed_backup|zone_transfer)",
         14
+      ],
+      [
+        "^bucket_public_write",
+        2
+      ],
+      [
+        "^domain_blocklisted",
+        7
       ]
     ]
   },
@@ -3289,5 +3382,69 @@
       "^cpe:/[ao]:vmware:esxi:[1-7]\\.",
       "VMware ESXi bis 7.0"
     ]
-  ]
+  ],
+  "sources": {
+    "domain_list": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt",
+    "dnsbl": [
+      [
+        "bl.spamcop.net",
+        "SpamCop"
+      ],
+      [
+        "psbl.surriel.com",
+        "PSBL"
+      ],
+      [
+        "dnsbl.dronebl.org",
+        "DroneBL"
+      ],
+      [
+        "bl.blocklist.de",
+        "blocklist.de"
+      ],
+      [
+        "bl.mailspike.net",
+        "Mailspike"
+      ]
+    ],
+    "suffixes": [
+      "",
+      "-backup",
+      "-backups",
+      "-data",
+      "-files",
+      "-public",
+      "-assets",
+      "-static",
+      "-media",
+      "-uploads",
+      "-prod",
+      "-dev",
+      "-test"
+    ],
+    "data_classes": {
+      "Email addresses": "E-Mail-Adressen",
+      "Passwords": "Passwörter",
+      "Usernames": "Benutzernamen",
+      "Names": "Namen",
+      "Phone numbers": "Telefonnummern",
+      "Physical addresses": "Postadressen",
+      "Dates of birth": "Geburtsdaten",
+      "IP addresses": "IP-Adressen",
+      "Genders": "Geschlecht",
+      "Password hints": "Passwort-Hinweise",
+      "Geographic locations": "Orte",
+      "Payment histories": "Zahlungsverlauf",
+      "Partial credit card data": "Kreditkarten (teilweise)",
+      "Credit cards": "Kreditkarten",
+      "Purchases": "Einkäufe",
+      "Job titles": "Berufsbezeichnungen",
+      "Employers": "Arbeitgeber",
+      "Social media profiles": "Social-Media-Profile",
+      "Government issued IDs": "Ausweisnummern",
+      "Bank account numbers": "Bankkonten",
+      "Private messages": "Private Nachrichten",
+      "Security questions and answers": "Sicherheitsfragen"
+    }
+  }
 }

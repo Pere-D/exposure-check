@@ -14,6 +14,17 @@
   function isObj(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function ok(v) { return /^ok/.test(String(v || "")); }
+  // Quellen, die für ein Finding geantwortet haben müssen. Gleicher Wert in beiden Scans heisst: vergleichbar.
+  var NEEDS = { mail_ip_blocklisted: "bl", domain_blocklisted: "dom", bucket_public_write: "cloud", bucket_public_list: "cloud" };
+  function sourcesOf(rep) {
+    rep = rep || {};
+    return { bl: rep.mail && rep.mail.ok ? "ok " + (rep.mail.zones || []).join() : "", dom: rep.domains && rep.domains.ok ? "ok" : "", cloud: rep.buckets && rep.buckets.ok ? "ok" : "" };
+  }
+  function sourceChecked(id, snap) { return !has(NEEDS, id) || !!((snap && snap.src) || {})[NEEDS[id]]; }
+  function comparable(id, p, n) {
+    var k = has(NEEDS, id) ? NEEDS[id] : null, a = ((p && p.src) || {})[k] || "", b = ((n && n.src) || {})[k] || "";
+    return !k || (a !== "" && b !== "" && (a === b || a === "ok " || b === "ok "));     // "ok ": keine Mail-Adresse zu prüfen
+  }
   function minus(a, b) { return a.filter(function (x) { return b.indexOf(x) < 0; }); }
 
   // ------------------------------------------------------------ Speicher
@@ -92,7 +103,7 @@
     Object.keys(sc).forEach(function (k) { cats[k] = sc[k].score; });
     (result.findings || []).forEach(function (f) { if (f.severity !== "info") sev[f.id] = f.severity; });
     var dns = src["DNS-over-HTTPS"];
-    return { hosts: hosts, ips: ips, soft: soft, cves: vulns, cats: cats, sev: sev,
+    return { hosts: hosts, ips: ips, soft: soft, cves: vulns, cats: cats, sev: sev, src: sourcesOf(result.reputation),
              // Was dieser Scan überhaupt finden konnte: DNS ohne Fehler, beide Zertifikats-Logs, gängige Namen, keine Kürzung
              scan: { dns: dns === undefined || ok(dns) ? 1 : 0, ct: ok(src["crt.sh"]) && ok(src.certspotter) ? 1 : 0, common: common ? 1 : 0,
                      cut: ((result.meta && result.meta.notes) || []).some(function (n) { return /wegen des Limits/.test(n); }) ? 1 : 0 } };
@@ -188,6 +199,7 @@
     // Port-Findings: es zählt, ob diese Adresse geprüft wurde. Auf reinem Shared Hosting gilt die Kategorie sonst als nicht geprüft.
     function portRated(k, snap) { var x = split(k); return x.id.indexOf("port_") === 0 && rated(x.asset, snap); }
     function checkedBefore(k) {
+      if (!comparable(split(k).id, p, n)) return false;
       if (!p || portRated(k, p)) return true;
       var x = split(k), rule = (rules.findings || {})[x.id], cat = rule ? rule.category : x.id.indexOf("port_") === 0 ? "netzwerk" : null;
       if (cat && has(p.cats, cat) && p.cats[cat] === null) return false;
@@ -196,8 +208,9 @@
     }
     g.added = rows(d.keys.added.filter(checkedBefore), now, n.sev);
     g.first = rows(d.keys.added.filter(function (k) { return !checkedBefore(k); }), now, n.sev);
-    g.removed = rows(d.keys.resolved.concat(d.keys.unknown.filter(function (k) { return portRated(k, n); })), old, p && p.sev);
-    g.lost = rows(d.keys.unknown.filter(function (k) { return !portRated(k, n); }), old, p && p.sev);
+    function same(k) { return comparable(split(k).id, p, n); }
+    g.removed = rows(d.keys.resolved.filter(same).concat(d.keys.unknown.filter(function (k) { return portRated(k, n); })), old, p && p.sev);
+    g.lost = rows(d.keys.unknown.filter(function (k) { return !portRated(k, n); }).concat(d.keys.resolved.filter(function (k) { return !same(k); })), old, p && p.sev);
     if (p) {
       var ids = {};
       Object.keys(now).forEach(function (k) { if (has(old, k)) ids[split(k).id] = k; });
@@ -228,5 +241,5 @@
              delta: prev.grade && s.grade && typeof prev.score === "number" ? s.overall - prev.score : null, cats: cats, groups: groups, total: total };
   }
 
-  return { KEY: KEY, load: load, save: save, entry: entry, add: add, snapshot: snapshot, compare: compare };
+  return { KEY: KEY, load: load, save: save, entry: entry, add: add, snapshot: snapshot, compare: compare, sourceChecked: sourceChecked };
 });

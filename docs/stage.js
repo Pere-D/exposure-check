@@ -21,7 +21,7 @@
       idle: "Ich durchsuche öffentliche Zertifikats-Logs nach Subdomains und suche Domains, die zum Verwechseln ähnlich sind.", work: "Ich blättere durch Zertifikats-Logs. Jede Subdomain, die je ein Zertifikat bekam, steht dort drin." },
     { id: "ports", job: "Ports", color: "#ff8a3d", phases: ["ports", "cve"], cmd: { ports: "shodan", cve: "cve" },
       idle: "Ich schlage bei Shodan nach, welche Ports und Schwachstellen bekannt sind. Ich selbst klopfe nirgends an.", work: "Ich schlage die gefundenen Adressen bei Shodan nach: offene Ports, Software, bekannte Lücken." },
-    { id: "mail", job: "Mail", color: "#6aa8ff", phases: ["mail"], cmd: { mail: "mailsec" },
+    { id: "mail", job: "Mail", color: "#6aa8ff", phases: ["mail", "sources"], cmd: { mail: "mailsec", sources: "leaks" },
       idle: "Ich prüfe SPF, DKIM und DMARC, also ob jemand Mails im Namen der Domain fälschen kann.", work: "Ich lese gerade die Mail-Einträge im DNS: SPF, DKIM, DMARC, MTA-STS." }
   ];
   var NAMES = ["Dora", "Zerto", "Portia", "Mailo", "Bit", "Hex", "Ping", "Nox", "Vera", "Kilo", "Rune", "Pixel", "Otto", "Mika", "Juno", "Echo", "Tess", "Yuki",
@@ -31,12 +31,13 @@
   var SHOUTS = ["Aaaah!", "Wuhuu!", "Neeein!", "Hilfe!", "Ich fliiiege!", "Nicht schon wieder!"];
   var BUMPS = ["Hey!", "Autsch!", "Pass doch auf!", "Ich arbeite hier!", "Mein Kaffee!"];
   var PHASES = { dns: "DNS-Grunddaten abfragen", ct: "Zertifikats-Logs durchsuchen", resolve: "Hostnamen auflösen", mail: "E-Mail-Schutz prüfen",
-                 ports: "Ports und Schwachstellen nachschlagen", asn: "Netze und Standorte zuordnen", cve: "Schwachstellen einordnen", lookalikes: "Ähnliche Domains suchen" };
-  var STEPS = [["dns", "DNS"], ["ct", "Zertifikate"], ["resolve", "Hosts"], ["mail", "Mail"], ["ports", "Ports"], ["asn", "Netze"], ["cve", "Lücken"], ["lookalikes", "Doppelgänger"]];
+                 ports: "Ports und Schwachstellen nachschlagen", asn: "Netze und Standorte zuordnen", cve: "Schwachstellen einordnen", lookalikes: "Ähnliche Domains suchen",
+                 sources: "Datenlecks, Blacklists und Cloud-Speicher prüfen" };
+  var STEPS = [["dns", "DNS"], ["ct", "CT-Logs"], ["resolve", "Hosts"], ["mail", "Mail"], ["ports", "Ports"], ["asn", "Netze"], ["cve", "Lücken"], ["lookalikes", "Ähnliche"], ["sources", "Lecks"]];
   // Was auf dem Bildschirm steht, solange eine Abfrage noch keine Antwort hat
   var WAIT = { dns: ["dig MX {d}", "dig NS {d}"], ct: ["GET crt.sh ?q=%.{d}", "GET certspotter {d}"], resolve: ["resolve *.{d}"],
                mail: ["dig TXT _dmarc.{d}", "dig TXT {d}"], ports: ["GET internetdb"], asn: ["whois origin.asn"], cve: ["GET cisa kev", "GET first epss"],
-               lookalikes: ["dig typo-{d}"] };
+               lookalikes: ["dig typo-{d}"], sources: ["GET haveibeenpwned", "dig dnsbl", "GET gs://{d}"] };
   var CHILL = ["video", "search", "repo", "series", "chat", "cards"];
   var QUERIES = ["wie lange schläft eine katze", "beste pizza in der nähe", "ist heute schon freitag", "wie zentriere ich ein div", "rezept tiramisu ohne ei",
                  "warum ist der himmel blau", "kaffee wie viel ist zu viel", "lustige ziegen video"];

@@ -17,6 +17,7 @@ from .evaluate import evaluate, hosting_ips
 from .extras import asn_lookup, detect_vendors, is_shared, lookalikes as find_lookalikes
 from .intel import apply_blocklist, enrich_cves, is_public_ip, lookup_ips
 from .mailsec import collect_mail
+from .sources import collect_sources
 
 
 def load_collector():
@@ -36,7 +37,7 @@ def _session() -> requests.Session:
 def run_scan(domain: str, rules: dict, *, mode: str = "standard", use_ct: bool = True,
              use_common: bool = True, extra_hosts: Optional[List[str]] = None, extra_ips: Optional[List[str]] = None,
              max_hosts: int = 150, max_web: int = 60, shodan_key: Optional[str] = None, system_dns: bool = False,
-             enrich: bool = True, lookalikes: bool = True, scope_file: Optional[str] = None, top_ports: int = 1000,
+             enrich: bool = True, lookalikes: bool = True, sources: bool = True, scope_file: Optional[str] = None, top_ports: int = 1000,
              auth_ref: Optional[str] = None, allow_foreign_scope: bool = False, confirm=None,
              log: Callable[[str], None] = print) -> dict:
     """mode: 'osint' (keine Verbindung zum Ziel), 'standard' (+TLS/HTTP), 'active' (+nmap)."""
@@ -104,6 +105,14 @@ def run_scan(domain: str, rules: dict, *, mode: str = "standard", use_ct: bool =
     if lookalikes:
         log("Ähnliche Domains suchen ...")
         result["lookalikes"] = find_lookalikes(domain, dns, rules, apex_ns, log=log)
+
+    result["reputation"] = None
+    if sources:
+        log("Datenlecks, Blacklists und Cloud-Speicher prüfen ...")
+        # Eigener Resolver: ein Ausfall einer Blacklist ist kein DNS-Fehler der geprüften Domain
+        result["reputation"], rstatus = collect_sources(domain, rules, DNS(system=system_dns), session, mail=mail, hosts=hosts, ips=ipdata,
+                                                        lookalikes=result["lookalikes"], touch=touch)
+        meta["sources"].update(rstatus)
 
     result["tls"], result["web"] = {}, {}
     if touch:

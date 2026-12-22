@@ -3,9 +3,9 @@
  * Grundsatz wie im Verlauf: Was bei einer Firma nicht geprüft wurde, steht als «nicht geprüft» da und nie als gut.
  */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory();
-  else root.ECPortfolio = factory();
-})(typeof self !== "undefined" ? self : this, function () {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./history.js"));
+  else root.ECPortfolio = factory(root.ECHistory);
+})(typeof self !== "undefined" ? self : this, function (history) {
   "use strict";
 
   var MAX_PICK = 5, DEFAULT_PICK = 3, SHOW = 20;
@@ -59,7 +59,7 @@
     Object.keys(findings).forEach(function (id) { if (!findings[id].marked) counts[findings[id].sev] = (counts[findings[id].sev] || 0) + 1; });
     var before = (list || []).filter(function (x) { return x.mode === e.mode && x.t < e.t; }).pop();
     var cves = snap && isObj(snap.cves) ? Object.keys(snap.cves).map(function (c) { return snap.cves[c]; }) : [];
-    return { domain: domain, t: e.t, mode: e.mode, live: live, grade: typeof e.grade === "string" ? e.grade : null, score: num(e.score) || 0, cats: cats, findings: findings, counts: counts,
+    return { domain: domain, t: e.t, mode: e.mode, live: live, grade: typeof e.grade === "string" ? e.grade : null, score: num(e.score) || 0, cats: cats, src: snap && isObj(snap.src) ? snap.src : {}, findings: findings, counts: counts,
              delta: before && before.grade && e.grade && num(before.score) !== null && num(e.score) !== null ? e.score - before.score : null,
              partial: !cats || CATS.some(function (c) { return num(cats[c[0]]) === null; }),
              ports: snap ? portsOf(snap, rules) : null,
@@ -83,6 +83,7 @@
     if (!r.cats) return false;
     var rule = (rules.findings || {})[id], cat = rule ? rule.category : id.indexOf("port_") === 0 ? "netzwerk" : null;
     if (cat && num(r.cats[cat]) === null) return false;
+    if (!history.sourceChecked(id, r)) return false;
     if (id.indexOf("smtp_") === 0 && PASSIVE.indexOf(r.mode) >= 0) return false;
     if (/^(zone_transfer|exposed_|dir_listing|admin_panel|http_trace)/.test(id) && DEEP.indexOf(r.mode) < 0) return false;
     if (id === "vuln_kev") return !!r.cves && r.cves.kev !== null;

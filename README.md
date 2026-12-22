@@ -6,7 +6,7 @@ Externe Angriffsfläche einer Domain prüfen, als Aussensicht für die Lieferant
 
 ![Beispielreport mit Testdaten](docs/assets/screenshot.png)
 
-exposure-check ersetzt keine TPRM-Plattform: Datenlecks, gestohlene Zugangsdaten, Reputation und laufende Überwachung fehlen. Es zeigt, was ohne Zugangsdaten und ohne Kosten von aussen sichtbar ist.
+exposure-check ersetzt keine TPRM-Plattform: gestohlene Zugangsdaten einzelner Mitarbeitender, Dark-Web-Daten und laufende Überwachung fehlen. Es zeigt, was ohne Zugangsdaten und ohne Kosten von aussen sichtbar ist.
 
 ## Funktionen
 
@@ -16,6 +16,7 @@ exposure-check ersetzt keine TPRM-Plattform: Datenlecks, gestohlene Zugangsdaten
 | Schwachstellen | Mögliche CVEs nach Version (als nicht verifiziert markiert), CISA KEV inkl. Ransomware-Nutzung, CVSS, EPSS, End-of-Life, IP auf Bedrohungsliste |
 | DNS & E-Mail | SPF (10-Lookup-Limit, ptr), DMARC (inkl. sp und Vererbung), DKIM-Schlüssellänge, MTA-STS, TLS-RPT, CAA, DNSSEC, verwaiste CNAMEs und möglicher Subdomain-Takeover |
 | TLS & Web | Zertifikat, TLS 1.0/1.1/1.3, HTTPS-Umleitung, HSTS, CSP, Clickjacking, nosniff, Cookie-Flags, security.txt, Erkennung von SSL-Inspection |
+| Lecks & Ruf | Bekannte Datenlecks der Domain (Have I Been Pwned), Mailserver auf Spam-Blacklists, Domain und ähnliche Domains auf einer Schadsoftware- und Phishing-Liste, offene Cloud-Speicher (Google, AWS, Azure) |
 | Ohne Bewertung | Netzbetreiber und Land je IP (Team Cymru), erkannte Drittanbieter aus MX, SPF, NS, TXT und CNAME, registrierte ähnliche Domains (Typosquatting) |
 | Auswertung | Management-Zusammenfassung, Massnahmenplan mit Aufwand und Frist, Bezug zu IKT-Minimalstandard, NIST CSF 2.0, ISO/IEC 27001:2022 und, nur bei OT- und Fernzugriffs-Findings, IEC 62443-3-3 |
 | Arbeiten mit Ergebnissen | Mehrere Domains vergleichen, Verlauf und Vergleich mit früherem Report, Findings als Fehlalarm oder akzeptiertes Risiko markieren, Export als HTML, gestalteter PDF-Report zum Weitergeben (vollständig oder Kurzfassung), CSV, JSON und Lieferantenbrief (Markdown) |
@@ -66,7 +67,7 @@ exposure-check scan --list lieferanten.txt --csv        # mehrere Domains, Vergl
 | `--list DATEI` | Eine Domain pro Zeile, erzeugt zusätzlich `exposure-portfolio-*.csv` |
 | `--osint` | Nur öffentliche Quellen, keine Verbindung zu Systemen des Ziels |
 | `--extra-hosts`, `--extra-ips` | Zusätzliche Hosts der Domain bzw. öffentliche IPv4-Adressen |
-| `--no-ct`, `--no-common`, `--no-cve`, `--no-lookalikes` | Einzelne Schritte auslassen |
+| `--no-ct`, `--no-common`, `--no-cve`, `--no-lookalikes`, `--no-sources` | Einzelne Schritte auslassen |
 | `--shodan-key KEY` | Shodan Host-API statt InternetDB (oder `SHODAN_API_KEY`), liefert Produkt und Version je Port |
 | `--system-dns` | System-Resolver statt 1.1.1.1/9.9.9.9/8.8.8.8 (Achtung: Split-DNS verfälscht die Aussensicht) |
 | `--csv`, `--out DIR`, `--open` | Findings als CSV, Ausgabeordner, Report im Browser öffnen |
@@ -100,6 +101,7 @@ nmap scannt ausschliesslich Ziele aus der Scope-Datei (max. 1024 Adressen, `-sV 
 - Ausfälle sind keine Entwarnung: Schlägt mehr als ein Fünftel der IP-Abfragen fehl oder sind SPF und DMARC nicht abfragbar, gilt die Kategorie als nicht geprüft. Im Vergleich mit einem früheren Lauf heissen verschwundene Findings dann «nicht prüfbar» statt «behoben».
 - Geteilte Adressen und Adressen von SaaS-Anbietern werden nicht angelastet. Kritische Ports, Kompromittierungs-Hinweise oder KEV-Schwachstellen dort erscheinen als «Zuordnung unbestätigt» (hoch, ohne Obergrenze). Systeme bei AWS, Azure und anderen IaaS-Anbietern zählen als eigene Systeme.
 - Shared Hosting: Sind auf einer Adresse mindestens zwei cPanel-Ports offen (2082, 2083, 2086, 2087, 2095, 2096) oder liegen dort mehr als drei fremde Domains, zählen offene Datenbanken (MySQL, PostgreSQL) nur als «Mittel» und ohne Obergrenze. Bei cPanel gilt das auch für FTP. Zuständig ist dort der Hoster. Ein eigener Server mit cPanel zählt wieder voll, wenn seine IP unter «Weitere Hosts oder IPs» (Kommandozeile: `--extra-ips`) eingetragen ist und dort nicht mehr als drei fremde Domains liegen.
+- Datenlecks, ähnliche Domains auf Schadsoftware-Listen, ein Eintrag auf nur einer Blacklist und Cloud-Speicher mit geratenem Namen erscheinen als «Info» und ändern die Note nicht. Es zählen: Mailserver auf mindestens zwei Blacklists (mittel), die Domain selbst auf der Schadsoftware-Liste (hoch, nicht verifiziert) und Cloud-Speicher, die nachweislich zur Domain gehören (Dateiliste offen: mittel, für jeden beschreibbar: kritisch).
 - Fristen hängen vom Finding ab: offene OT- und Fernzugriffsdienste 2 Tage, KEV 15 Tage, ablaufendes Zertifikat 14 Tage, sonst nach Schweregrad.
 - IPs von CDNs, geteilte Hosting-IPs und IPs von SaaS-Anbietern werden aufgeführt, aber nicht dem geprüften Unternehmen angelastet.
 - DNS-Fehler gelten nicht als «Record fehlt», die Prüfung ist dann «nicht prüfbar».
@@ -122,7 +124,7 @@ Diese Funktionen sind den kommerziellen Rating-Plattformen nachgebildet:
 - **Fragebogen für den Lieferanten:** Rückfragen zu den Beobachtungen und zehn Grundfragen als Markdown.
 - **Laufende Überwachung:** Vorlage für GitHub Actions unter [examples/monitor-workflow.yml](examples/monitor-workflow.yml). Sie prüft eine Lieferantenliste wöchentlich und schlägt an, wenn eine Domain unter den Schwellwert fällt.
 
-Nicht nachbildbar ohne bezahlte Daten: geleakte Zugangsdaten, Dark-Web-Quellen, Botnetz-Telemetrie, bekannte Vorfälle, Branchenvergleich und Schaden in Franken.
+Nicht nachbildbar ohne bezahlte Daten: geleakte Zugangsdaten einzelner Personen, Dark-Web-Quellen, Botnetz-Telemetrie, Branchenvergleich und Schaden in Franken.
 
 ## Quellen und Datenschutz
 
@@ -133,6 +135,10 @@ Nicht nachbildbar ohne bezahlte Daten: geleakte Zugangsdaten, Dark-Web-Quellen, 
 | Shodan InternetDB | Offene Ports, Tags, mögliche CVEs je IP (kostenlos, ohne Key) |
 | CISA KEV, FIRST EPSS, CVE-Liste (CVEProject/cvelistV5) | Priorisierung der CVEs |
 | ipsum (stamparm) | IP-Adressen auf mehreren Blocklisten |
+| [Have I Been Pwned](https://haveibeenpwned.com) (CC BY 4.0) | Datenlecks, bei denen der Dienst dieser Domain betroffen war |
+| SpamCop, PSBL, DroneBL, blocklist.de, Mailspike (über DNS) | Mailserver auf Spam-Blacklists. Vor jeder Prüfung testet das Tool, ob die Liste richtig antwortet |
+| [HaGeZi Threat Intelligence Feeds](https://github.com/hagezi/dns-blocklists) | Domain, Subdomains und ähnliche Domains auf Schadsoftware- und Phishing-Listen |
+| Google Cloud Storage, AWS S3, Azure Blob Storage | Cloud-Speicher mit naheliegenden Namen. Gefragt wird nur nach den Rechten, Dateien werden nicht gelesen |
 
 Die Web-Version schickt Domain, Hostnamen, IPs und CVE-Nummern direkt an diese Dienste. Verlauf und Markierungen liegen nur im lokalen Speicher des Browsers. Details: [Datenschutz und Nutzungshinweise](https://pere-d.github.io/exposure-check/datenschutz.html).
 
@@ -142,6 +148,7 @@ Die Web-Version schickt Domain, Hostnamen, IPs und CVE-Nummern direkt an diese D
 - Shodan-Daten können Tage bis Wochen alt sein und decken nicht alle Ports ab.
 - CVEs werden über Versionsangaben zugeordnet und sind nicht verifiziert (Backports der Distributionen führen zu Fehlalarmen).
 - Das Land einer IP ist das Land der Netz-Registrierung, kein Serverstandort.
+- Bei AWS und Azure sieht der Browser nur, ob es einen Speicher mit diesem Namen gibt, nicht ob er offen ist. Bei AWS prüft das die Kommandozeile (ohne `--osint`).
 - Ob ein Subdomain-Takeover wirklich möglich ist, wird nicht getestet.
 - Die Zuordnung zu Standards dient der Orientierung.
 - Die Note ist ein Indikator und ersetzt weder Penetrationstest noch Audit.
