@@ -283,13 +283,115 @@
       "<li>Die Note ist ein automatisch berechneter Indikator, kein Testat. Vor der Weitergabe an Dritte die Findings prüfen und Fehlalarme markieren.</li></ul></details>";
   }
 
+  // ------------------------------------------------------------ Findings: Erklärung und Karten je Schwachstelle
+  // Texte aus rules.finding_help mit Domain, erstem betroffenen System und Port. `Text` wird zu <code>.
+  function helpOf(f, r, rules) {
+    var all = rules.finding_help || {}, soft = ((rules.hosting || {}).texts || {})[f.group];
+    var h = (soft && soft.description === f.description && all["hosting:" + f.group]) || all[f.id] || all["port:" + f.group], first = (f.assets[0] || {}).asset || "";
+    if (!h) return null;
+    var values = { domain: (r.meta || {}).domain || "", asset: first, port: (/^port_(\d+)$/.exec(f.id) || [])[1] || "" };
+    function text(t) { return esc(t.replace(/\{(domain|asset|port)\}/g, function (all, k) { return values[k] || "…"; })).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+    return { risk: text(h.risk), steps: h.steps.map(text), check: text(h.check) };
+  }
+  function steps(h) { return h && h.steps.length ? "<ol>" + h.steps.map(function (s) { return "<li>" + s + "</li>"; }).join("") + "</ol>" : ""; }
+  // Aus dem CVSS-Vektor (v3 und v4): wie ein Angriff abläuft und was er anrichtet
+  function vectorText(vector) {
+    var v = {}, how = [], harm = [];
+    String(vector || "").split("/").forEach(function (p) { var kv = p.split(":"); v[kv[0]] = kv[1]; });
+    var way = { N: "über das Netzwerk, also auch aus dem Internet", A: "nur aus demselben Netz", L: "nur mit Zugang zum Server selbst", P: "nur mit dem Gerät in der Hand" }[v.AV];
+    if (way) how.push(way);
+    if (v.PR) how.push({ N: "ohne Anmeldung", L: "mit einem normalen Benutzerkonto", H: "nur mit Administratorrechten" }[v.PR]);
+    if (v.UI) how.push(v.UI === "N" ? "ohne Zutun eines Benutzers" : "ein Benutzer muss mithelfen, zum Beispiel etwas öffnen");
+    if (v.AC === "H" || v.AT === "P") how.push("nur unter bestimmten Bedingungen");
+    [["C", "VC", "Daten lesen"], ["I", "VI", "Daten oder Programme verändern"], ["A", "VA", "Dienst lahmlegen"]].forEach(function (x) {
+      var n = v[x[0]] || v[x[1]];
+      if (n === "H" || n === "L") harm.push(x[2] + (n === "L" ? " (begrenzt)" : ""));
+    });
+    how = how.filter(Boolean).join(", ");
+    return { how: how.charAt(0).toUpperCase() + how.slice(1), harm: harm.join(", ") };
+  }
+  function versionParts(v) { return /^\d+(\.\d+)*([a-z]\d*)?$/i.test(v) ? v.toLowerCase().match(/\d+|[a-z]/g).map(function (p) { return /\d/.test(p) ? Number(p) : p.charCodeAt(0) - 96; }) : null; }
+  function versionCompare(a, b) {
+    for (var i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) - (b[i] || 0);
+    return 0;
+  }
+  // Betroffene Versionen in einheitlicher Form. Im CVE-Verzeichnis stehen sie je Herausgeber anders.
+  function ranges(x) {
+    return (Array.isArray(x.affected) ? x.affected : []).map(function (a) {
+      var from = String(a.from || ""), to = String(a.to || ""), incl = !!a.incl, name = String(x.product || "");
+      if (name && from.toLowerCase().indexOf(name.toLowerCase()) === 0) from = from.slice(name.length).trim();
+      var two = /^(\d[\w.]*) (?:to )?(\d[\w.]*)$/.exec(from);
+      if (two && !to) { if (from.indexOf(" to ") > 0) { from = two[1]; to = two[2]; incl = true; } else from = two[2]; }
+      from = from.replace(/\.[*x]$/, "");
+      if (from === "0") from = "";
+      return { from: from, to: to, incl: incl, text: to ? (from ? from + " " : "") + (incl ? "bis und mit " : from ? "bis vor " : "vor ") + to : from };
+    }).filter(function (a) { return a.text; });
+  }
+  // Der Bereich, in dem die erkannte Version sicher liegt. false: alle Angaben sind lesbar und keine passt. null: nicht zu beurteilen.
+  function hitRange(list, version) {
+    var v = versionParts(String(version || "")), unclear = !v || !list.length || list.length >= 8, hit = null;
+    if (v) list.forEach(function (a) {
+      var from = a.from ? versionParts(a.from) : [0], to = a.to ? versionParts(a.to) : from;
+      if (!from || !to) { unclear = true; return; }
+      if (!hit && versionCompare(v, from) >= 0 && (a.incl || !a.to ? versionCompare(v, to) <= 0 : versionCompare(v, to) < 0)) hit = a;
+    });
+    return hit || (unclear ? null : false);
+  }
+  function cvssClass(n) { return n === null ? ["na", "ohne Wert"] : n >= 9 ? ["critical", "kritisch"] : n >= 7 ? ["high", "hoch"] : n >= 4 ? ["medium", "mittel"] : ["low", "tief"]; }
+  function percent(p) { return p < 0.01 ? "unter 1 %" : p > 0.99 ? "über 99 %" : Math.round(p * 100) + " %"; }
+  function cveLink(id) { return /^CVE-\d+-\d+$/.test(id) ? '<a href="https://www.cve.org/CVERecord?id=' + id + '" target="_blank" rel="noopener">' + id + "</a>" : esc(id); }
+  function cveCard(x) {
+    var c = x.row, n = cvssClass(c.cvss), v = vectorText(c.vector), list = ranges(c), fixes = [], rows = [];
+    var product = c.product ? String(c.product) : c.sw ? c.sw.name : "", vendor = c.vendor && product.toLowerCase().indexOf(String(c.vendor).toLowerCase()) < 0 ? " von " + c.vendor : "";
+    function add(label, html) { if (html) rows.push("<div><dt>" + label + "</dt><dd>" + html + "</dd></div>"); }
+    x.servers.forEach(function (s) {
+      var hit = s.sw ? hitRange(list, s.sw.version) : null, name = s.sw ? esc(s.sw.name + " " + s.sw.version) : "";
+      var t = hit ? name + " ist betroffen. " + (hit.to && !hit.incl ? "Behoben ab Version <b>" + esc(hit.to) + "</b>." : "Auf eine neuere Version als <b>" + esc(hit.to || hit.from) + "</b> aktualisieren.") :
+        hit === false ? name + " liegt ausserhalb der oben genannten Versionen und ist vermutlich nicht betroffen. Trotzdem auf dem Server nachsehen." : "";
+      if (t && fixes.indexOf(t) < 0) fixes.push(t);
+    });
+    add("Produkt", product ? "<b>" + esc(product) + "</b>" + esc(vendor) : "Im CVE-Verzeichnis nicht genannt");
+    add("Gefunden auf", x.servers.slice(0, 6).map(function (s) {
+      return '<span class="mono">' + esc(s.ip) + "</span>" + (s.names.length ? " (" + esc(s.names.slice(0, 2).join(", ")) + ")" : "") + ": " +
+        (s.sw ? "<b>" + esc(s.sw.name + (s.sw.version ? " " + s.sw.version : "")) + "</b>" + (s.sw.version ? "" : ", Version nicht erkannt") : s.software.length ? "welche Software gemeint ist, ist unklar. Erkannt wurden " + esc(s.software.map(function (w) { return (w.name + " " + w.version).trim(); }).join(", ")) : "Software nicht erkannt");
+    }).join("<br>") + (x.servers.length > 6 ? "<br>und " + (x.servers.length - 6) + " weitere" : ""));
+    add("Angriff", c.level === "client" ? "Betrifft das Programm auf der Seite des Benutzers, nicht den Dienst auf dem Server" : esc(v.how));
+    add("Folgen", esc(v.harm));
+    add("Heute ausgenutzt?", [c.level === "kev" ? "<b>Ja</b>, " + (/^\d{4}-\d\d-\d\d$/.test(c.added || "") ? "im CISA-Katalog seit " + c.added.split("-").reverse().join(".") : "im CISA-Katalog") + (c.ransomware ? ", auch durch Ransomware-Gruppen" : "") : "Nicht im CISA-Katalog",
+      c.epss !== null ? "Wahrscheinlichkeit eines Angriffs in den nächsten 30 Tagen: " + percent(c.epss) + " (EPSS)" : ""].filter(Boolean).join(". "));
+    add("Betroffene Versionen", esc(list.map(function (a) { return a.text; }).join("; ")));
+    add("Lösung", fixes.length ? fixes.join("<br>") : c.fixed ? "Vermutlich schon behoben: " + esc(c.fixed) : "Installierte Version nachsehen und auf die neuste unterstützte Version aktualisieren.");
+    return '<article class="cc cc-' + n[0] + '"><header><span class="cc-score"><b>' + (c.cvss === null ? "?" : c.cvss.toFixed(1)) + "</b><small>CVSS " + n[1] + '</small></span><div><h4>' + esc(c.title) + '</h4><span class="mono">' + cveLink(c.id) + "</span>" +
+      "</div></header><dl>" + rows.join("") + "</dl>" + (c.text ? '<p class="cc-src" lang="en">' + esc(c.text) + (c.text.length >= 300 ? " …" : "") + "</p>" : "") + "</article>";
+  }
+  // Eine Karte je CVE, auch wenn mehrere Server betroffen sind. Ältere gespeicherte Reports kennen a.cves nicht.
+  function cveCards(f, r, rules) {
+    var help = rules.cve_help, max = { vuln_kev: 10, vuln_critical: 5, vuln_high: 3, vuln_other: 3 }[f.id], byId = {}, hosts = hostsByIp(r), notes = {};
+    if (!help || !max) return "";
+    f.assets.forEach(function (a) {
+      var rec = (r.ips || {})[a.asset] || {}, software = softwareOf(rec.cpes, help);
+      (a.cves || String(a.evidence || "").match(/CVE-\d+-\d+/g) || []).forEach(function (id) {
+        var row = cveRow(id, (r.cves || {})[id] || {}, software, help), x = byId[id] = byId[id] || { row: row, servers: [] };
+        if (!row.fixed) x.row = row;                                  // auf einem Server offen genügt
+        x.servers.push({ ip: a.asset, names: hosts[a.asset] || rec.hostnames || [], sw: row.sw, software: software });
+        (help.backports || []).forEach(function (b) { if (row.sw && row.sw.name === b[0] && sameVersion(row.sw.version, b[1])) notes[b[0] + b[1]] = backportHint(b); });
+      });
+    });
+    var list = Object.keys(byId).map(function (id) { return byId[id]; }).sort(function (a, b) { return (b.row.epss || 0) - (a.row.epss || 0) || (b.row.cvss || 0) - (a.row.cvss || 0) || (a.row.id < b.row.id ? 1 : -1); });
+    if (!list.length) return "";
+    var rest = list.length - max;
+    return '<div class="ccs"><h4 class="cc-head">' + (rest > 0 ? "Die " + max + " wahrscheinlichsten von " + list.length + " Lücken" : list.length === 1 ? "Diese Lücke" : "Diese " + list.length + " Lücken") + '</h4><p class="cc-note">Aus der erkannten Software-Version abgeleitet, nicht am Server getestet.</p>' +
+      list.slice(0, max).map(cveCard).join("") + Object.keys(notes).map(function (k) { return notes[k]; }).join("") +
+      (rest > 0 ? '<p class="cc-note">' + (rest === 1 ? "1 weitere Lücke steht" : rest + " weitere Lücken stehen") + " im Bereich «Schwachstellen» des Reports.</p>" : "") + "</div>";
+  }
+
   // ------------------------------------------------------------ Findings und Massnahmenplan
   function renderFindings(r, rules, opts) {
     if (!r.findings.length) return section("findings", "Findings", '<p class="muted">Keine Findings.</p>', true);
     var cats = rules.categories;
     var items = r.findings.map(function (f) {
       var rows = f.assets.map(function (a) { return "<tr><td class='mono'>" + esc(a.asset) + "</td><td>" + esc(a.evidence) + "</td></tr>"; }).join("");
-      var refs = refsText(f, rules);
+      var refs = refsText(f, rules), h = helpOf(f, r, rules);
       var triage;
       if (opts.onTriage) {
         triage = '<div class="triage"><label>Status <select data-triage="' + esc(f.id) + '">' +
@@ -302,9 +404,10 @@
       return '<details class="finding' + (f.triage ? " triaged" : "") + '" data-sev="' + cls(f.severity) + '"><summary>' + badge(f.severity, rules) +
         '<span class="f-title">' + esc(f.title) + (f.triage ? ' <span class="tag">' + esc(TRIAGE_LABELS[f.triage] || f.triage) + "</span>" : "") +
         '</span><span class="f-meta">' + esc((cats[f.category] || {}).label || f.category) + " · " + f.assets.length + " betroffen</span></summary>" +
-        '<div class="f-body"><p>' + esc(f.description) + '</p><p class="reco"><b>Empfehlung:</b> ' + esc(f.recommendation) + "</p>" +
+        '<div class="f-body"><p>' + esc(f.description) + "</p>" + (h ? "<h4>Was kann passieren?</h4><p>" + h.risk + "</p>" : "") + cveCards(f, r, rules) +
+        '<div class="reco"><h4>So beheben</h4><p>' + esc(f.recommendation) + "</p>" + steps(h) + "</div>" + (h ? "<h4>So kontrollieren</h4><p>" + h.check + "</p>" : "") + "<h4>Betroffen</h4>" + table(["Asset", "Nachweis"], rows) +
         '<p class="small muted">Aufwand: ' + esc(effortLabel(f, rules)) + (slaLabel(f) ? " · Empfohlene Frist: " + esc(slaLabel(f)) : "") +
-        (refs ? "<br>Bezug: " + esc(refs) : "") + "</p>" + triage + table(["Asset", "Nachweis"], rows) + "</div></details>";
+        (refs ? "<br>Bezug: " + esc(refs) : "") + "</p>" + triage + "</div></details>";
     }).join("");
     var filters = '<div class="filters"><button type="button" class="chip active" data-filter="all">Alle</button>' +
       rules.severity_order.map(function (sev) { return '<button type="button" class="chip" data-filter="' + sev + '">' + esc(rules.severity_labels[sev]) + "</button>"; }).join("") +
@@ -483,12 +586,14 @@
   // Beginnt die Paketversion mit genau dieser Version? 8.0 passt zu 8.0p1-26.el8, aber nicht zu 8.01 oder 8.0.1
   function sameVersion(pkg, version) { return !!version && pkg.indexOf(version) === 0 && !/^[.\d]/.test(pkg.slice(version.length)); }
   function cveRow(id, x, software, help) {
-    var text = String(x.summary || ""), sw = software.filter(function (s) { return s.match.test(text); })[0] || null, num = function (v) { return typeof v === "number" ? v : null; };
+    var text = String(x.summary || ""), made = String(x.vendor || "") + " " + String(x.product || "");
+    var sw = software.filter(function (s) { return s.match.test(made); })[0] || software.filter(function (s) { return s.match.test(text); })[0] || null, num = function (v) { return typeof v === "number" ? v : null; };
     var cvss = num(x.cvss), epss = num(x.epss), effect = (help.effects || []).filter(function (e) { return new RegExp(e[0], "i").test(text); })[0];
     var fixed = sw ? (Array.isArray(x.fixed) ? x.fixed : []).filter(function (f) { return sameVersion(String(f).split(": ")[1] || "", sw.version); })[0] : null;
     var level = x.kev ? "kev" : x.disputed ? "disputed" : fixed ? "fixed" : help.client && new RegExp(help.client, "i").test(text) ? "client" :
       cvss === null && epss === null ? "unknown" : cvss >= help.first_cvss || epss >= help.first_epss ? "first" : cvss >= help.check_cvss ? "check" : "low";
-    return { id: id, sw: sw, level: level, cvss: cvss, epss: epss, text: text, ransomware: x.ransomware, fixed: fixed, title: effect ? effect[1] : (help.cwe || {})[x.cwe] || help.other };
+    return { id: id, sw: sw, level: level, cvss: cvss, epss: epss, text: text, ransomware: x.ransomware, fixed: fixed, vendor: x.vendor, product: x.product, vector: x.vector,
+      affected: x.affected, added: x.kev_added, published: x.published, title: effect ? effect[1] : (help.cwe || {})[x.cwe] || help.other };
   }
   // Daten für den Reiter und für das PDF: je Server die CVEs mit Einschätzung, die dringendsten zuerst
   function cveServers(r, rules) {
@@ -517,8 +622,8 @@
   }
   function cveWhy(x, level) { return level.why + (x.fixed ? " " + x.fixed + "." : "") + (x.level === "kev" && x.ransomware ? " Auch durch Ransomware-Gruppen." : ""); }
   function cveNumbers(x) {
-    var pct = x.epss === null ? "" : x.epss < 0.01 ? "unter 1 %" : Math.round(x.epss * 100) + " %";
-    return [x.cvss !== null ? "Schwere " + x.cvss.toFixed(1) + " von 10" : "", pct ? "Angriff in 30 Tagen: " + pct : ""].filter(Boolean).join(" · ");
+    var pct = x.epss === null ? "" : percent(x.epss);
+    return [x.cvss !== null ? "CVSS " + x.cvss.toFixed(1) + " von 10" : "", pct ? "Angriff in 30 Tagen: " + pct : ""].filter(Boolean).join(" · ");
   }
   function backportHint(b) {
     return "<p class='reco small'><b>" + esc(b[0] + " " + b[1]) + "</b> ist auch die Version von " + esc(b[2]) + ". Dort werden Lücken geschlossen, ohne dass sich die Versionsnummer ändert. Ein Teil der Liste kann also längst behoben sein. Beim Betreiber nachfragen, ob Updates automatisch eingespielt werden.</p>";
@@ -955,7 +1060,7 @@
   }
 
   // Bausteine für das PDF (pdf.js)
-  var parts = { cls: cls, gradeNotes: gradeNotes, table: table, badge: badge, actionable: actionable, byPriority: byPriority, refsText: refsText, effortLabel: effortLabel, slaLabel: slaLabel,
+  var parts = { cls: cls, helpOf: helpOf, steps: steps, cveCards: cveCards, gradeNotes: gradeNotes, table: table, badge: badge, actionable: actionable, byPriority: byPriority, refsText: refsText, effortLabel: effortLabel, slaLabel: slaLabel,
     portServers: portServers, portClass: portClass, cveServers: cveServers, cveWhy: cveWhy, cveNumbers: cveNumbers, backportHint: backportHint, mailTable: mailTable, tlsTables: tlsTables, renderSources: renderSources,
     groupCount: groupCount, DIFF_GROUPS: DIFF_GROUPS, MODE_LABELS: MODE_LABELS, TRIAGE_LABELS: TRIAGE_LABELS };
 

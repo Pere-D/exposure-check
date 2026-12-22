@@ -1304,29 +1304,29 @@
     "vuln_kev": {
       "severity": "high",
       "category": "schwachstellen",
-      "title": "Aktiv ausgenutzte Schwachstellen (CISA KEV) möglich, nicht verifiziert",
-      "description": "Anhand der erkannten Softwareversion sind Schwachstellen möglich, die laut CISA aktiv ausgenutzt werden. Die Zuordnung basiert auf Versionsangaben und ist nicht verifiziert.",
-      "recommendation": "Version verifizieren und umgehend patchen. Bis dahin Exponierung reduzieren und auf Kompromittierung prüfen."
+      "title": "Software mit einer Lücke, die bereits für Angriffe benutzt wird (nicht bestätigt)",
+      "description": "Auf dem Server läuft vermutlich Software mit einer Sicherheitslücke, die Kriminelle nachweislich ausnutzen. Die US-Behörde CISA führt solche Lücken in einer öffentlichen Liste, dem KEV-Katalog. «Nicht bestätigt» heisst: Shodan hat nur die Versionsnummer gelesen und die Lücke nicht getestet. Ist das Update schon eingespielt, ist es ein Fehlalarm.",
+      "recommendation": "Version auf dem Server noch heute prüfen und das Update einspielen. Bis dahin den Dienst vom Internet nehmen oder einschränken und auf Einbruchsspuren prüfen."
     },
     "vuln_critical": {
       "severity": "medium",
       "category": "schwachstellen",
-      "title": "Kritische Schwachstellen (CVSS ab 9.0) möglich, nicht verifiziert",
-      "description": "Anhand der erkannten Softwareversion sind kritische Schwachstellen möglich. Die Zuordnung basiert auf Versionsangaben und ist nicht verifiziert.",
+      "title": "Software mit möglichen kritischen Lücken (CVSS ab 9.0, nicht bestätigt)",
+      "description": "Zur erkannten Softwareversion sind sehr schwere Sicherheitslücken bekannt. CVSS ist die übliche Skala für die Schwere, von 0 bis 10. Shodan hat nur die Versionsnummer gelesen und die Lücken nicht getestet.",
       "recommendation": "Version verifizieren und gemäss Patch-Management priorisiert aktualisieren."
     },
     "vuln_high": {
       "severity": "low",
       "category": "schwachstellen",
-      "title": "Hohe Schwachstellen (CVSS 7.0 bis 8.9) möglich, nicht verifiziert",
-      "description": "Anhand der erkannten Softwareversion sind Schwachstellen mit hohem Schweregrad möglich. Nicht verifiziert.",
+      "title": "Software mit möglichen schweren Lücken (CVSS 7.0 bis 8.9, nicht bestätigt)",
+      "description": "Zur erkannten Softwareversion sind schwere Sicherheitslücken bekannt. Shodan hat nur die Versionsnummer gelesen und die Lücken nicht getestet. Hier stehen auch Lücken, zu denen eine Bewertung fehlt.",
       "recommendation": "Version verifizieren und im regulären Patch-Zyklus aktualisieren."
     },
     "vuln_other": {
       "severity": "info",
       "category": "schwachstellen",
-      "title": "Weitere bekannte Schwachstellen möglich, nicht verifiziert",
-      "description": "Anhand der erkannten Softwareversion sind Schwachstellen mit mittlerem oder tiefem Schweregrad möglich. Nicht verifiziert.",
+      "title": "Weitere bekannte Lücken in der erkannten Software (nicht bestätigt)",
+      "description": "Zur erkannten Softwareversion sind Lücken mit mittlerer oder tiefer Schwere bekannt. Nicht getestet.",
       "recommendation": "Im regulären Patch-Zyklus aktualisieren."
     },
     "spf_missing": {
@@ -3113,7 +3113,7 @@
         "group": "remote_access"
       },
       {
-        "label": "Aktiv ausgenutzte Schwachstelle möglich (KEV)",
+        "label": "Software mit einer Lücke, die bereits für Angriffe benutzt wird",
         "weight": 40,
         "ids": "^vuln_kev$"
       },
@@ -3445,6 +3445,964 @@
       "Bank account numbers": "Bankkonten",
       "Private messages": "Private Nachrichten",
       "Security questions and answers": "Sicherheitsfragen"
+    }
+  },
+  "finding_help": {
+    "vuln_kev": {
+      "risk": "Angreifer müssen nichts Neues erfinden: Anleitungen und fertige Werkzeuge sind im Umlauf, und das Internet wird automatisch nach betroffenen Versionen abgesucht. Trifft die Lücke zu, ist ein Einbruch eine Frage der Zeit und kann schon passiert sein.",
+      "steps": [
+        "Auf dem Server die wirklich installierte Version und den Patch-Stand nachsehen. Linux-Distributionen schliessen Lücken oft, ohne die sichtbare Versionsnummer zu ändern.",
+        "Ist die Lücke offen: Update sofort einspielen, nicht auf das nächste Wartungsfenster warten.",
+        "Geht das nicht sofort: Dienst vom Internet nehmen oder nur für bekannte Adressen freigeben.",
+        "Protokolle seit dem Datum, an dem die Lücke in den CISA-Katalog kam, auf fremde Zugriffe, neue Benutzer und unbekannte Dateien prüfen."
+      ],
+      "check": "Nach dem Update die Version auf dem Server nachsehen und in ein paar Tagen neu scannen. Shodan braucht bis zu einigen Wochen, bis es die neue Version anzeigt. Ist die Lücke nachweislich behoben, das Finding als Fehlalarm markieren."
+    },
+    "vuln_critical": {
+      "risk": "Lücken ab CVSS 9.0 lassen sich meist aus der Ferne und ohne Anmeldung ausnutzen. Oft reicht das, um den Server ganz zu übernehmen. Belegte Angriffe sind zu diesen Lücken nicht im CISA-Katalog, das kann sich aber jederzeit ändern.",
+      "steps": [
+        "Installierte Version und Patch-Stand auf dem Server nachsehen.",
+        "Mit der Lücke anfangen, bei der ein Angriff am wahrscheinlichsten ist (EPSS-Wert unten).",
+        "Update einspielen. Ist die Version zu alt für Updates, auf eine unterstützte Version wechseln.",
+        "Automatische Sicherheitsupdates einschalten, damit die Liste nicht wieder wächst."
+      ],
+      "check": "Version nach dem Update auf dem Server nachsehen und nach einigen Tagen neu scannen."
+    },
+    "vuln_high": {
+      "risk": "Diese Lücken brauchen oft eine zusätzliche Voraussetzung, zum Beispiel eine bestimmte Einstellung oder ein Benutzerkonto. In Kombination mit anderen Schwächen können sie trotzdem zum Einbruch führen.",
+      "steps": [
+        "Installierte Version und Patch-Stand auf dem Server nachsehen.",
+        "Im nächsten Wartungsfenster aktualisieren.",
+        "Prüfen, ob die betroffene Funktion überhaupt gebraucht wird, sonst abschalten."
+      ],
+      "check": "Version nach dem Update auf dem Server nachsehen und nach einigen Tagen neu scannen."
+    },
+    "vuln_other": {
+      "risk": "Einzeln sind diese Lücken selten der Weg zum Einbruch. Eine lange Liste zeigt aber, dass Updates schon länger fehlen.",
+      "steps": [
+        "Mit dem nächsten normalen Update miterledigen."
+      ],
+      "check": "Nach dem Update neu scannen: Die Liste sollte kürzer werden."
+    },
+    "eol_product": {
+      "risk": "Neu entdeckte Lücken in dieser Software werden nicht mehr geschlossen. Jede künftige Schwachstelle bleibt also für immer offen, und Angreifer suchen gezielt nach solchen Systemen.",
+      "steps": [
+        "Klären, welche Anwendung die alte Software noch braucht.",
+        "Auf eine unterstützte Version umziehen, zuerst auf einem Testsystem.",
+        "Bis dahin den Zugriff einschränken und das System vom übrigen Netz trennen.",
+        "Bei Linux-Distributionen mit erweitertem Support (z. B. Ubuntu Pro, RHEL ELS) prüfen, ob dieser aktiv ist. Dann kann die Meldung ein Fehlalarm sein."
+      ],
+      "check": "Auf endoflife.date nachsehen, bis wann die eingesetzte Version Updates erhält."
+    },
+    "host_compromised": {
+      "risk": "Der Server könnte bereits von Fremden gesteuert werden. Er kann Daten abfliessen lassen, andere angreifen oder als Sprungbrett ins interne Netz dienen.",
+      "steps": [
+        "System vom Netz trennen, aber nicht ausschalten, damit Spuren erhalten bleiben.",
+        "Abbild von Speicher und Festplatte sichern.",
+        "Zugangsdaten ersetzen, die auf dem System lagen oder dort benutzt wurden.",
+        "System neu aufsetzen statt nur bereinigen, danach aus einer sauberen Sicherung wiederherstellen.",
+        "Meldepflichten prüfen (Datenschutz, für kritische Infrastrukturen auch das BACS)."
+      ],
+      "check": "Nach der Bereinigung ausgehenden Verkehr einige Wochen beobachten und neu scannen."
+    },
+    "ics_device": {
+      "risk": "Steuerungen haben oft keine Anmeldung. Wer sie erreicht, kann Werte lesen, Anlagen verstellen oder anhalten. Das kann Menschen und Umwelt gefährden, nicht nur Daten.",
+      "steps": [
+        "Gerät sofort vom Internet trennen, zum Beispiel an der Firewall oder am Mobilfunkrouter.",
+        "Betreiber der Anlage und Lieferanten informieren.",
+        "Fernwartung nur über VPN mit zweitem Faktor und einen Sprungserver in einer eigenen Zone.",
+        "Einstellungen der Anlage mit dem Sollzustand vergleichen, falls schon jemand zugegriffen hat."
+      ],
+      "check": "Von ausserhalb prüfen, dass kein Port der Adresse {asset} mehr antwortet: `nmap -Pn {asset}`."
+    },
+    "ip_blocklisted": {
+      "risk": "Entweder verschickt ein System hinter dieser Adresse Spam oder Angriffe, oder die Adresse hat eine Vorgeschichte. Mails und Verbindungen können bei anderen Firmen blockiert werden.",
+      "steps": [
+        "Klären, welches System hinter der Adresse steht.",
+        "Ausgehenden Verkehr und laufende Prozesse auf Auffälliges prüfen.",
+        "Nach der Bereinigung bei den Listen die Austragung beantragen."
+      ],
+      "check": "Adresse {asset} auf abuseipdb.com oder mxtoolbox.com nachschlagen."
+    },
+    "third_party_exposed": {
+      "risk": "Gehört das System zur Firma, steht ein kritischer Dienst offen im Internet. Gehört es dem Anbieter, trägt die Firma das Risiko trotzdem mit, wenn ihre Daten dort liegen.",
+      "steps": [
+        "Beim Anbieter nachfragen, wem die Adresse {asset} zugeordnet ist.",
+        "Eigenes System: Dienst sofort sperren.",
+        "System des Anbieters: schriftliche Stellungnahme verlangen."
+      ],
+      "check": "Antwort des Anbieters ablegen und das Finding entsprechend markieren."
+    },
+    "shared_infra": {
+      "risk": "Für die eigene Sicherheit zählt hier vor allem, wie gut der Anbieter arbeitet. Direkt ändern lässt sich nichts.",
+      "steps": [
+        "Vom Anbieter Nachweise verlangen (z. B. ISO 27001, SOC 2).",
+        "Prüfen, welche eigenen Daten dort liegen."
+      ],
+      "check": "Nachweise einmal im Jahr erneuern lassen."
+    },
+    "sensitive_hosts": {
+      "risk": "Testsysteme haben oft alte Software, einfache Passwörter und echte Daten. Sie sind für Angreifer der bequemere Weg als die Hauptseite.",
+      "steps": [
+        "Für jeden Namen klären, wer ihn braucht.",
+        "Nicht benötigte Systeme abschalten und den DNS-Eintrag löschen.",
+        "Den Rest nur über VPN oder feste Adressen erreichbar machen."
+      ],
+      "check": "Die Namen von einem privaten Anschluss aus aufrufen. Sie sollten nicht antworten."
+    },
+    "spf_missing": {
+      "risk": "Betrüger können E-Mails verschicken, die aussehen, als kämen sie von {domain}, zum Beispiel falsche Rechnungen. Eigene Mails landen ohne SPF ausserdem öfter im Spam.",
+      "steps": [
+        "Alle Dienste sammeln, die für die Domain Mails verschicken (Mailserver, Newsletter, Buchhaltung, Ticketsystem).",
+        "Einen TXT-Record für {domain} anlegen, zum Beispiel `v=spf1 include:spf.protection.outlook.com -all` für Microsoft 365.",
+        "Zum Einstieg `~all` verwenden und nach einigen Wochen auf `-all` wechseln."
+      ],
+      "check": "`nslookup -type=TXT {domain}` zeigt genau einen Eintrag, der mit v=spf1 beginnt."
+    },
+    "spf_multiple": {
+      "risk": "Empfänger werten bei zwei Einträgen keinen davon aus. Der Schutz vor gefälschten Absendern fällt komplett weg, obwohl er eingerichtet aussieht.",
+      "steps": [
+        "Alle Einträge mit v=spf1 zu einem einzigen zusammenführen.",
+        "Die überzähligen Einträge löschen."
+      ],
+      "check": "`nslookup -type=TXT {domain}` zeigt nur noch einen Eintrag mit v=spf1."
+    },
+    "spf_pass_all": {
+      "risk": "Jeder Server der Welt gilt als berechtigter Absender. Gefälschte Mails im Namen von {domain} bestehen die Prüfung sogar ausdrücklich.",
+      "steps": [
+        "`+all` am Ende des Eintrags sofort durch `~all` ersetzen.",
+        "Prüfen, ob alle echten Absender im Eintrag stehen, dann auf `-all` wechseln."
+      ],
+      "check": "`nslookup -type=TXT {domain}` zeigt am Ende `-all`."
+    },
+    "spf_neutral_all": {
+      "risk": "Der Eintrag nennt zwar erlaubte Server, sagt aber nichts über alle anderen. Gefälschte Mails werden deshalb nicht erkannt.",
+      "steps": [
+        "Prüfen, ob alle echten Absender im Eintrag stehen.",
+        "Den Eintrag mit `~all` abschliessen, nach einigen Wochen mit `-all`."
+      ],
+      "check": "`nslookup -type=TXT {domain}` zeigt am Ende `-all`."
+    },
+    "spf_no_all": {
+      "risk": "Der Eintrag nennt zwar erlaubte Server, sagt aber nichts über alle anderen. Gefälschte Mails werden deshalb nicht erkannt.",
+      "steps": [
+        "Prüfen, ob alle echten Absender im Eintrag stehen.",
+        "Den Eintrag mit `~all` abschliessen, nach einigen Wochen mit `-all`."
+      ],
+      "check": "`nslookup -type=TXT {domain}` zeigt am Ende `-all`."
+    },
+    "spf_softfail": {
+      "risk": "Gefälschte Mails werden nur als verdächtig markiert. Ob sie im Posteingang landen, entscheidet der Empfänger. Mit DMARC auf reject ist das kein Problem.",
+      "steps": [
+        "DMARC-Berichte ansehen: Werden alle eigenen Mails erkannt?",
+        "Dann `~all` durch `-all` ersetzen."
+      ],
+      "check": "`nslookup -type=TXT {domain}` zeigt am Ende `-all`."
+    },
+    "spf_too_many_lookups": {
+      "risk": "Empfänger brechen nach 10 Abfragen ab. SPF gilt dann als fehlerhaft, und auch echte Mails können abgewiesen werden.",
+      "steps": [
+        "Nicht mehr genutzte `include:` entfernen.",
+        "Dienste, die nur Newsletter schicken, auf eine eigene Subdomain verlegen.",
+        "Feste Adressen direkt mit `ip4:` eintragen."
+      ],
+      "check": "Einen SPF-Prüfer wie mxtoolbox.com/spf.aspx benutzen: höchstens 10 Lookups."
+    },
+    "spf_ptr": {
+      "risk": "Manche Empfänger ignorieren den Teil oder werten den ganzen Eintrag als fehlerhaft. Echte Mails können deshalb hängen bleiben.",
+      "steps": [
+        "`ptr` entfernen.",
+        "Die gemeinten Server mit `ip4:` oder `include:` eintragen."
+      ],
+      "check": "`nslookup -type=TXT {domain}` enthält kein ptr mehr."
+    },
+    "dmarc_missing": {
+      "risk": "Empfänger wissen nicht, was sie mit gefälschten Mails von {domain} tun sollen, und stellen sie oft zu. Die Firma erfährt nicht, dass ihr Name missbraucht wird. Google und Yahoo verlangen DMARC ausserdem von Massenversendern.",
+      "steps": [
+        "TXT-Record `_dmarc.{domain}` anlegen: `v=DMARC1; p=none; rua=mailto:dmarc@{domain}`.",
+        "Einige Wochen Berichte sammeln und fehlende Absender in SPF und DKIM ergänzen.",
+        "Auf `p=quarantine` und danach auf `p=reject` erhöhen."
+      ],
+      "check": "`nslookup -type=TXT _dmarc.{domain}` zeigt den Eintrag."
+    },
+    "dmarc_invalid": {
+      "risk": "Ein fehlerhafter Eintrag wirkt wie gar keiner. Gefälschte Mails kommen durch, obwohl DMARC eingerichtet aussieht.",
+      "steps": [
+        "Überzählige Einträge unter `_dmarc.{domain}` löschen.",
+        "Den verbleibenden Eintrag mit `v=DMARC1; p=` beginnen lassen."
+      ],
+      "check": "`nslookup -type=TXT _dmarc.{domain}` zeigt genau einen gültigen Eintrag."
+    },
+    "dmarc_p_none": {
+      "risk": "Betrüger können weiterhin im Namen von {domain} schreiben. Die Mails kommen an, die Firma liest höchstens nachträglich davon.",
+      "steps": [
+        "In den Berichten prüfen, ob alle eigenen Absender SPF oder DKIM bestehen.",
+        "Auf `p=quarantine` wechseln, damit Fälschungen im Spam landen.",
+        "Nach einigen Wochen ohne Probleme auf `p=reject`."
+      ],
+      "check": "`nslookup -type=TXT _dmarc.{domain}` zeigt `p=quarantine` oder `p=reject`."
+    },
+    "dmarc_pct": {
+      "risk": "Ein Teil der gefälschten Mails wird weiterhin normal zugestellt.",
+      "steps": [
+        "Prüfen, ob in den Berichten noch eigene Mails durchfallen.",
+        "`pct=` ganz entfernen, der Standard ist 100."
+      ],
+      "check": "`nslookup -type=TXT _dmarc.{domain}` enthält kein pct unter 100."
+    },
+    "dmarc_no_rua": {
+      "risk": "Ohne Berichte merkt niemand, wenn die Domain missbraucht wird oder eigene Mails durchfallen. Eine Verschärfung der Regeln wird zum Blindflug.",
+      "steps": [
+        "Postfach oder Auswertungsdienst für die Berichte einrichten.",
+        "`rua=mailto:dmarc@{domain}` im Eintrag ergänzen."
+      ],
+      "check": "Innerhalb von zwei Tagen sollten erste Berichte ankommen."
+    },
+    "dmarc_sp_none": {
+      "risk": "Fälscher weichen auf erfundene Subdomains aus, zum Beispiel rechnung.{domain}. Für Empfänger sieht das genauso echt aus.",
+      "steps": [
+        "Prüfen, welche Subdomains wirklich Mails verschicken.",
+        "`sp=none` entfernen, dann gilt die Regel der Hauptdomain."
+      ],
+      "check": "`nslookup -type=TXT _dmarc.{domain}` enthält kein sp=none."
+    },
+    "dkim_not_found": {
+      "risk": "Ohne Signatur kann der Empfänger nicht prüfen, ob eine Mail unterwegs verändert wurde. Weitergeleitete Mails fallen bei DMARC durch. Möglich ist aber auch, dass nur ein unüblicher Name für den Schlüssel benutzt wird.",
+      "steps": [
+        "Eine eigene Mail an ein fremdes Postfach schicken und im Kopf der Mail nach `DKIM-Signature` suchen.",
+        "Fehlt sie: DKIM beim Mail-Anbieter einschalten und den angezeigten DNS-Eintrag anlegen.",
+        "Ist sie da: Finding als Fehlalarm markieren."
+      ],
+      "check": "Im Kopf einer empfangenen Mail steht `dkim=pass`."
+    },
+    "dkim_weak_key": {
+      "risk": "Kurze Schlüssel lassen sich mit genug Rechenleistung knacken. Danach können Fälscher Mails mit gültiger Signatur verschicken.",
+      "steps": [
+        "Beim Mail-Anbieter einen neuen Schlüssel mit 2048 Bit erzeugen.",
+        "Neuen DNS-Eintrag anlegen, dann umschalten.",
+        "Den alten Eintrag nach einer Woche löschen."
+      ],
+      "check": "Eine Testmail zeigt im Kopf `dkim=pass` mit dem neuen Selektor."
+    },
+    "mta_sts_missing": {
+      "risk": "Wer sich zwischen zwei Mailserver setzt, kann die Verschlüsselung abschalten und mitlesen. Das ist aufwendig und betrifft vor allem Ziele, die sich für gezielte Angriffe lohnen.",
+      "steps": [
+        "Datei `mta-sts.txt` unter `https://mta-sts.{domain}/.well-known/` bereitstellen, zuerst mit `mode: testing`.",
+        "TXT-Record `_mta-sts.{domain}` anlegen.",
+        "Nach einigen Wochen ohne Fehler auf `mode: enforce` stellen."
+      ],
+      "check": "Die Datei im Browser aufrufen: Sie zeigt `mode: enforce`."
+    },
+    "mta_sts_testing": {
+      "risk": "Wer sich zwischen zwei Mailserver setzt, kann die Verschlüsselung abschalten und mitlesen. Das ist aufwendig und betrifft vor allem Ziele, die sich für gezielte Angriffe lohnen.",
+      "steps": [
+        "Datei `mta-sts.txt` unter `https://mta-sts.{domain}/.well-known/` bereitstellen, zuerst mit `mode: testing`.",
+        "TXT-Record `_mta-sts.{domain}` anlegen.",
+        "Nach einigen Wochen ohne Fehler auf `mode: enforce` stellen."
+      ],
+      "check": "Die Datei im Browser aufrufen: Sie zeigt `mode: enforce`."
+    },
+    "tlsrpt_missing": {
+      "risk": "Probleme bei der verschlüsselten Zustellung bleiben unbemerkt.",
+      "steps": [
+        "TXT-Record `_smtp._tls.{domain}` anlegen: `v=TLSRPTv1; rua=mailto:tls@{domain}`."
+      ],
+      "check": "`nslookup -type=TXT _smtp._tls.{domain}` zeigt den Eintrag."
+    },
+    "caa_missing": {
+      "risk": "Eine getäuschte oder schlecht geführte Zertifizierungsstelle könnte ein echtes Zertifikat für {domain} an Fremde ausstellen. Das ist selten, der Schutz kostet aber nur einen DNS-Eintrag.",
+      "steps": [
+        "Nachsehen, von wem die heutigen Zertifikate stammen (Abschnitt TLS).",
+        "CAA-Record anlegen, zum Beispiel `0 issue \"letsencrypt.org\"`.",
+        "Alle weiteren genutzten Stellen ebenfalls eintragen, sonst scheitert die Erneuerung."
+      ],
+      "check": "`dig CAA {domain}` zeigt die erlaubten Stellen."
+    },
+    "dnssec_missing": {
+      "risk": "Gefälschte DNS-Antworten können Besucher und Mails auf fremde Server lenken. Solche Angriffe sind selten, treffen dann aber alle Dienste der Domain.",
+      "steps": [
+        "Beim DNS-Anbieter DNSSEC einschalten, oft ein einziger Schalter.",
+        "Liegt die Domain bei einem anderen Registrar, dort den DS-Record eintragen.",
+        "Vor einem Wechsel des DNS-Anbieters DNSSEC immer zuerst ausschalten."
+      ],
+      "check": "Auf dnsviz.net ist die Kette für {domain} ohne Fehler."
+    },
+    "ns_single": {
+      "risk": "Eine einzige Störung genügt, und Website, E-Mail und alle anderen Dienste unter {domain} sind nicht mehr erreichbar.",
+      "steps": [
+        "Beim DNS-Anbieter einen zweiten Nameserver in einem anderen Netz aktivieren.",
+        "Oder zu einem Anbieter wechseln, der mehrere Standorte betreibt.",
+        "Beide Nameserver beim Registrar eintragen."
+      ],
+      "check": "`nslookup -type=NS {domain}` zeigt mindestens zwei Server in verschiedenen Netzen."
+    },
+    "ns_same_network": {
+      "risk": "Eine einzige Störung genügt, und Website, E-Mail und alle anderen Dienste unter {domain} sind nicht mehr erreichbar.",
+      "steps": [
+        "Beim DNS-Anbieter einen zweiten Nameserver in einem anderen Netz aktivieren.",
+        "Oder zu einem Anbieter wechseln, der mehrere Standorte betreibt.",
+        "Beide Nameserver beim Registrar eintragen."
+      ],
+      "check": "`nslookup -type=NS {domain}` zeigt mindestens zwei Server in verschiedenen Netzen."
+    },
+    "zone_transfer": {
+      "risk": "Angreifer erhalten auf einen Schlag die Namen aller Systeme, auch der vergessenen und internen, und wissen, wo sie suchen müssen.",
+      "steps": [
+        "Zonentransfers nur den eigenen zweiten Nameservern erlauben (`allow-transfer` bei BIND).",
+        "Die Liste auf interne Namen durchsehen, die nicht öffentlich sein sollten."
+      ],
+      "check": "`dig AXFR {domain} @{asset}` endet mit «Transfer failed»."
+    },
+    "wildcard_dns": {
+      "risk": "Jeder erfundene Name unter {domain} führt zu einem Server. Das hilft bei Phishing und macht es schwer, vergessene Systeme zu finden.",
+      "steps": [
+        "Prüfen, ob eine Anwendung den Eintrag `*` braucht.",
+        "Sonst löschen und nur die benutzten Namen eintragen."
+      ],
+      "check": "`nslookup gibtesnicht123.{domain}` liefert keine Adresse mehr."
+    },
+    "dangling_cname": {
+      "risk": "Heute führt der Name nur ins Leere. Wird das Ziel wieder frei, kann ein Fremder dort eigene Inhalte unter dem Firmennamen zeigen.",
+      "steps": [
+        "Prüfen, ob der Name noch gebraucht wird.",
+        "Sonst den DNS-Eintrag löschen."
+      ],
+      "check": "`nslookup {asset}` meldet, dass der Name nicht existiert."
+    },
+    "subdomain_takeover": {
+      "risk": "Ein Fremder kann unter {asset} eine täuschend echte Anmeldeseite zeigen, mit gültigem Zertifikat und dem Namen der Firma. Je nach Einstellung kommt er auch an Cookies der Hauptseite.",
+      "steps": [
+        "DNS-Eintrag {asset} sofort löschen, falls der Dienst nicht mehr gebraucht wird.",
+        "Sonst die Ressource beim Anbieter unter demselben Namen neu anlegen.",
+        "Künftig zuerst den DNS-Eintrag löschen, dann den Cloud-Dienst."
+      ],
+      "check": "`nslookup {asset}` meldet, dass der Name nicht existiert."
+    },
+    "lookalike_domains": {
+      "risk": "Über eine ähnliche Domain lassen sich täuschend echte Mails und Anmeldeseiten verschicken. Viele Treffer sind aber harmlos.",
+      "steps": [
+        "Eigene Domains in der Liste markieren.",
+        "Fremde Domains mit Mailserver im Auge behalten oder im Mail-Filter kennzeichnen.",
+        "Bei Missbrauch beim BACS (antiphishing.ch) melden."
+      ],
+      "check": "Alle paar Monate neu scannen und auf neue Einträge achten."
+    },
+    "lookalike_blocklisted": {
+      "risk": "Unter diesem Namen lief oder läuft vermutlich ein Betrugsversuch. Mitarbeitende und Kunden könnten darauf hereinfallen.",
+      "steps": [
+        "Domain im Mail- und Webfilter sperren.",
+        "Mitarbeitende kurz informieren.",
+        "Beim Registrar und beim BACS melden."
+      ],
+      "check": "Prüfen, ob die Domain im eigenen Netz blockiert wird."
+    },
+    "domain_blocklisted": {
+      "risk": "Browser, Mail-Filter und Firewalls können die Domain sperren. Besucher sehen Warnungen, Mails kommen nicht an. Ist die Website gehackt, werden Besucher angegriffen.",
+      "steps": [
+        "Website auf fremde Dateien, Weiterleitungen und unbekannte Benutzer prüfen.",
+        "CMS, Themes und Plugins aktualisieren, Passwörter ersetzen.",
+        "Nach der Bereinigung die Austragung beantragen."
+      ],
+      "check": "Domain unter transparencyreport.google.com/safe-browsing und virustotal.com nachschlagen."
+    },
+    "breach_known": {
+      "risk": "Wer damals dasselbe Passwort auch anderswo benutzt hat, ist dort noch heute angreifbar.",
+      "steps": [
+        "Beim Betreiber nach Ursache und Massnahmen fragen.",
+        "Betroffene Passwörter ersetzen und einen zweiten Faktor einschalten."
+      ],
+      "check": "Eigene Adressen auf haveibeenpwned.com prüfen."
+    },
+    "mail_ip_blocklisted": {
+      "risk": "Mails der Firma landen beim Empfänger im Spam oder kommen gar nicht an. Oft verschickt ein gekapertes Postfach im Hintergrund Spam.",
+      "steps": [
+        "Protokoll des Mailservers auf ungewöhnlich viele ausgehende Mails prüfen.",
+        "Auffällige Postfächer sperren, Passwort ersetzen, zweiten Faktor einschalten.",
+        "Bei geteilten Adressen den Mail-Anbieter informieren.",
+        "Danach die Austragung beantragen."
+      ],
+      "check": "{asset} auf mxtoolbox.com/blacklists.aspx nachschlagen."
+    },
+    "mail_ip_listed_once": {
+      "risk": "Mails der Firma landen beim Empfänger im Spam oder kommen gar nicht an. Oft verschickt ein gekapertes Postfach im Hintergrund Spam.",
+      "steps": [
+        "Protokoll des Mailservers auf ungewöhnlich viele ausgehende Mails prüfen.",
+        "Auffällige Postfächer sperren, Passwort ersetzen, zweiten Faktor einschalten.",
+        "Bei geteilten Adressen den Mail-Anbieter informieren.",
+        "Danach die Austragung beantragen."
+      ],
+      "check": "{asset} auf mxtoolbox.com/blacklists.aspx nachschlagen."
+    },
+    "bucket_public_write": {
+      "risk": "Fremde können Schadsoftware ablegen, die dann unter dem Namen der Firma verteilt wird, Dateien überschreiben und Kosten verursachen.",
+      "steps": [
+        "Schreibrecht für alle sofort entfernen.",
+        "Dateien nach Datum sortieren und unbekannte untersuchen.",
+        "Öffentlichen Zugriff für das ganze Konto sperren, wo er nicht gebraucht wird."
+      ],
+      "check": "Den Speicher in einem privaten Browserfenster aufrufen und in der Cloud-Konsole die Rechte nachsehen."
+    },
+    "bucket_public_list": {
+      "risk": "Über die Dateiliste finden Fremde auch Dateien, deren Adresse nie veröffentlicht wurde, zum Beispiel Exporte, Rechnungen oder Sicherungen.",
+      "steps": [
+        "Klären, ob der Speicher zur Firma gehört.",
+        "Dateiliste durchsehen: Darf alles davon öffentlich sein?",
+        "Das Recht zum Auflisten entfernen."
+      ],
+      "check": "Die Adresse des Speichers in einem privaten Browserfenster aufrufen: «Access denied»."
+    },
+    "bucket_guess_open": {
+      "risk": "Über die Dateiliste finden Fremde auch Dateien, deren Adresse nie veröffentlicht wurde, zum Beispiel Exporte, Rechnungen oder Sicherungen.",
+      "steps": [
+        "Klären, ob der Speicher zur Firma gehört.",
+        "Dateiliste durchsehen: Darf alles davon öffentlich sein?",
+        "Das Recht zum Auflisten entfernen."
+      ],
+      "check": "Die Adresse des Speichers in einem privaten Browserfenster aufrufen: «Access denied»."
+    },
+    "tls_cert_expired": {
+      "risk": "Besucher sehen eine Warnung oder kommen nicht auf die Seite. Wer sich angewöhnt, Warnungen wegzuklicken, bemerkt auch einen echten Angriff nicht.",
+      "steps": [
+        "Zertifikat sofort erneuern.",
+        "Automatische Erneuerung einrichten, zum Beispiel mit Let's Encrypt.",
+        "Eine Überwachung einrichten, die 20 Tage vor Ablauf warnt."
+      ],
+      "check": "`https://{asset}` im Browser öffnen und auf das Schloss klicken."
+    },
+    "tls_cert_expiring": {
+      "risk": "Läuft das Zertifikat ab, ist die Seite für Besucher faktisch nicht mehr erreichbar.",
+      "steps": [
+        "Prüfen, ob die automatische Erneuerung läuft. Sie sollte sich normalerweise selbst darum kümmern.",
+        "Sonst von Hand erneuern."
+      ],
+      "check": "`https://{asset}` im Browser öffnen und das Ablaufdatum ansehen."
+    },
+    "tls_cert_untrusted": {
+      "risk": "Besucher können nicht erkennen, ob sie mit dem echten Server sprechen. Ein Angreifer im selben WLAN könnte sich dazwischenschalten, und die Warnung sähe gleich aus wie immer.",
+      "steps": [
+        "Zertifikat einer öffentlichen Stelle holen, zum Beispiel Let's Encrypt.",
+        "Auch das Zwischenzertifikat auf dem Server hinterlegen.",
+        "Bei Verwaltungsoberflächen prüfen, ob sie überhaupt öffentlich sein müssen."
+      ],
+      "check": "Auf ssllabs.com/ssltest steht {asset} ohne «chain issues»."
+    },
+    "tls_cert_hostname": {
+      "risk": "Besucher sehen eine Warnung. Der Name zeigt vermutlich auf einen Server, der nicht dafür eingerichtet ist.",
+      "steps": [
+        "Klären, ob {asset} noch gebraucht wird.",
+        "Wenn ja: Zertifikat mit diesem Namen ausstellen.",
+        "Wenn nein: DNS-Eintrag löschen."
+      ],
+      "check": "`https://{asset}` öffnet ohne Warnung oder gar nicht mehr."
+    },
+    "tls_weak_key": {
+      "risk": "Mit genug Rechenleistung lässt sich ein solches Zertifikat fälschen. Moderne Browser lehnen es ab.",
+      "steps": [
+        "Neues Schlüsselpaar mit RSA 3072 oder ECDSA P-256 erzeugen.",
+        "Zertifikat mit SHA-256 neu ausstellen und das alte zurückziehen."
+      ],
+      "check": "Auf ssllabs.com/ssltest den Abschnitt «Certificate» ansehen."
+    },
+    "tls_weak_sig": {
+      "risk": "Mit genug Rechenleistung lässt sich ein solches Zertifikat fälschen. Moderne Browser lehnen es ab.",
+      "steps": [
+        "Neues Schlüsselpaar mit RSA 3072 oder ECDSA P-256 erzeugen.",
+        "Zertifikat mit SHA-256 neu ausstellen und das alte zurückziehen."
+      ],
+      "check": "Auf ssllabs.com/ssltest den Abschnitt «Certificate» ansehen."
+    },
+    "tls_10": {
+      "risk": "Wer im selben Netz mithört, kann ältere Verbindungen angreifen. In der Praxis ist das aufwendig, für Kartenzahlungen (PCI DSS) sind diese Versionen aber verboten, und Prüfer beanstanden sie regelmässig.",
+      "steps": [
+        "In der Konfiguration nur TLS 1.2 und 1.3 erlauben. Bei nginx: `ssl_protocols TLSv1.2 TLSv1.3;`, bei Apache: `SSLProtocol -all +TLSv1.2 +TLSv1.3`.",
+        "Vorher prüfen, ob noch sehr alte Geräte zugreifen.",
+        "Bei Hosting oder CDN die Mindestversion im Kundenportal einstellen."
+      ],
+      "check": "`nmap --script ssl-enum-ciphers -p 443 {asset}` zeigt nur noch TLS 1.2 und 1.3."
+    },
+    "tls_11": {
+      "risk": "Wer im selben Netz mithört, kann ältere Verbindungen angreifen. In der Praxis ist das aufwendig, für Kartenzahlungen (PCI DSS) sind diese Versionen aber verboten, und Prüfer beanstanden sie regelmässig.",
+      "steps": [
+        "In der Konfiguration nur TLS 1.2 und 1.3 erlauben. Bei nginx: `ssl_protocols TLSv1.2 TLSv1.3;`, bei Apache: `SSLProtocol -all +TLSv1.2 +TLSv1.3`.",
+        "Vorher prüfen, ob noch sehr alte Geräte zugreifen.",
+        "Bei Hosting oder CDN die Mindestversion im Kundenportal einstellen."
+      ],
+      "check": "`nmap --script ssl-enum-ciphers -p 443 {asset}` zeigt nur noch TLS 1.2 und 1.3."
+    },
+    "tls_no_13": {
+      "risk": "Kein akutes Risiko. TLS 1.3 ist schneller und lässt unsichere Einstellungen gar nicht mehr zu.",
+      "steps": [
+        "Webserver und OpenSSL aktualisieren (OpenSSL ab 1.1.1).",
+        "TLS 1.3 in der Konfiguration einschalten."
+      ],
+      "check": "Auf ssllabs.com/ssltest steht bei TLS 1.3 «Yes»."
+    },
+    "tls_interception": {
+      "risk": "Die Messung sagt nichts über den Server aus, weil das eigene Netz dazwischensteht.",
+      "steps": [
+        "Laptop mit dem Handy-Hotspot verbinden, VPN ausschalten.",
+        "Den Befehl noch einmal ausführen und die neue Datei laden."
+      ],
+      "check": "Als Aussteller erscheint eine öffentliche Stelle statt der Firewall."
+    },
+    "http_no_https": {
+      "risk": "Alles, was Besucher eingeben oder ansehen, lässt sich unterwegs mitlesen und verändern, auch Passwörter. Browser zeigen «Nicht sicher» an.",
+      "steps": [
+        "Zertifikat einrichten, zum Beispiel kostenlos mit Let's Encrypt.",
+        "HTTP mit Status 301 auf HTTPS umleiten.",
+        "Danach HSTS einschalten."
+      ],
+      "check": "`curl -sI http://{asset}` zeigt eine Weiterleitung auf https."
+    },
+    "http_no_redirect": {
+      "risk": "Wer die Adresse ohne https eintippt oder einen alten Link benutzt, bleibt auf der unverschlüsselten Seite. Dort lässt sich alles mitlesen und verändern.",
+      "steps": [
+        "Dauerhafte Umleitung (301) von HTTP auf HTTPS einrichten.",
+        "Bei vielen Hostern gibt es dafür einen Schalter «HTTPS erzwingen»."
+      ],
+      "check": "`curl -sI http://{asset}` zeigt `301` und eine Adresse mit https."
+    },
+    "hsts_missing": {
+      "risk": "Beim ersten Aufruf ohne https kann ein Angreifer im selben WLAN die Umleitung abfangen und eine unverschlüsselte Kopie zeigen.",
+      "steps": [
+        "Sicherstellen, dass die Seite und alle Subdomains über HTTPS laufen.",
+        "Header setzen, zuerst mit kurzer Dauer: `Strict-Transport-Security: max-age=86400`.",
+        "Nach einer Woche ohne Probleme auf `max-age=31536000; includeSubDomains` erhöhen."
+      ],
+      "check": "`curl -sI https://{asset}` zeigt die Zeile strict-transport-security."
+    },
+    "hsts_short": {
+      "risk": "Beim ersten Aufruf ohne https kann ein Angreifer im selben WLAN die Umleitung abfangen und eine unverschlüsselte Kopie zeigen.",
+      "steps": [
+        "Sicherstellen, dass die Seite und alle Subdomains über HTTPS laufen.",
+        "Header setzen, zuerst mit kurzer Dauer: `Strict-Transport-Security: max-age=86400`.",
+        "Nach einer Woche ohne Probleme auf `max-age=31536000; includeSubDomains` erhöhen."
+      ],
+      "check": "`curl -sI https://{asset}` zeigt die Zeile strict-transport-security."
+    },
+    "csp_missing": {
+      "risk": "Gelingt es, fremden Code in die Seite einzuschleusen, führt der Browser ihn ungehindert aus. So lassen sich Anmeldungen übernehmen oder Formulare abgreifen. Die Policy ist die zweite Schutzschicht, nicht die erste.",
+      "steps": [
+        "Mit `Content-Security-Policy-Report-Only` beginnen, das blockiert noch nichts.",
+        "Fehlende Quellen ergänzen, bis keine Meldungen mehr kommen.",
+        "Dann den echten Header setzen, möglichst ohne `unsafe-inline`."
+      ],
+      "check": "csp-evaluator.withgoogle.com bewertet die Policy von {asset}."
+    },
+    "csp_weak": {
+      "risk": "Gelingt es, fremden Code in die Seite einzuschleusen, führt der Browser ihn ungehindert aus. So lassen sich Anmeldungen übernehmen oder Formulare abgreifen. Die Policy ist die zweite Schutzschicht, nicht die erste.",
+      "steps": [
+        "Mit `Content-Security-Policy-Report-Only` beginnen, das blockiert noch nichts.",
+        "Fehlende Quellen ergänzen, bis keine Meldungen mehr kommen.",
+        "Dann den echten Header setzen, möglichst ohne `unsafe-inline`."
+      ],
+      "check": "csp-evaluator.withgoogle.com bewertet die Policy von {asset}."
+    },
+    "xfo_missing": {
+      "risk": "Eine fremde Seite kann diese hier unsichtbar einbetten und Besucher dazu bringen, unbemerkt Knöpfe zu drücken. Wichtig ist das vor allem bei Seiten mit Anmeldung.",
+      "steps": [
+        "Header `Content-Security-Policy: frame-ancestors 'self'` setzen.",
+        "Partner, die einbetten dürfen, dort eintragen."
+      ],
+      "check": "`curl -sI https://{asset}` zeigt x-frame-options oder frame-ancestors."
+    },
+    "xcto_missing": {
+      "risk": "Der Browser kann eine hochgeladene Datei als Skript deuten und ausführen. Das zählt vor allem, wenn Besucher Dateien hochladen können.",
+      "steps": [
+        "Header `X-Content-Type-Options: nosniff` für alle Antworten setzen."
+      ],
+      "check": "`curl -sI https://{asset}` zeigt x-content-type-options: nosniff."
+    },
+    "referrer_missing": {
+      "risk": "Andere Websites können sehen, von welcher genauen Adresse ein Besucher kommt, auch wenn darin Suchbegriffe oder Nummern stehen.",
+      "steps": [
+        "Header `Referrer-Policy: strict-origin-when-cross-origin` setzen."
+      ],
+      "check": "`curl -sI https://{asset}` zeigt referrer-policy."
+    },
+    "server_version": {
+      "risk": "Die Angabe allein ist keine Lücke. Sie hilft Angreifern aber, Seiten mit einer verwundbaren Version in Sekunden zu finden.",
+      "steps": [
+        "Software zuerst aktualisieren, das ist wichtiger als das Verstecken.",
+        "Ausgabe abschalten: Apache `ServerTokens Prod`, nginx `server_tokens off;`, PHP `expose_php = Off`.",
+        "Bei WordPress den generator-Tag über Theme oder Plugin entfernen."
+      ],
+      "check": "`curl -sI https://{asset}` zeigt keine Versionsnummer mehr."
+    },
+    "powered_by": {
+      "risk": "Die Angabe allein ist keine Lücke. Sie hilft Angreifern aber, Seiten mit einer verwundbaren Version in Sekunden zu finden.",
+      "steps": [
+        "Software zuerst aktualisieren, das ist wichtiger als das Verstecken.",
+        "Ausgabe abschalten: Apache `ServerTokens Prod`, nginx `server_tokens off;`, PHP `expose_php = Off`.",
+        "Bei WordPress den generator-Tag über Theme oder Plugin entfernen."
+      ],
+      "check": "`curl -sI https://{asset}` zeigt keine Versionsnummer mehr."
+    },
+    "cms_version": {
+      "risk": "Die Angabe allein ist keine Lücke. Sie hilft Angreifern aber, Seiten mit einer verwundbaren Version in Sekunden zu finden.",
+      "steps": [
+        "Software zuerst aktualisieren, das ist wichtiger als das Verstecken.",
+        "Ausgabe abschalten: Apache `ServerTokens Prod`, nginx `server_tokens off;`, PHP `expose_php = Off`.",
+        "Bei WordPress den generator-Tag über Theme oder Plugin entfernen."
+      ],
+      "check": "`curl -sI https://{asset}` zeigt keine Versionsnummer mehr."
+    },
+    "cookie_insecure": {
+      "risk": "Je nach fehlendem Schutz kann ein Cookie unverschlüsselt übertragen, von eingeschleustem Code gelesen oder von fremden Seiten mitgeschickt werden. Bei Anmelde-Cookies bedeutet das: Konto übernommen.",
+      "steps": [
+        "Im Nachweis nachsehen, welches Cookie betroffen ist. Reine Statistik-Cookies sind weniger wichtig.",
+        "Für Anmelde-Cookies `Secure; HttpOnly; SameSite=Lax` setzen.",
+        "Bei Standardsoftware die Einstellung in der Dokumentation suchen."
+      ],
+      "check": "In den Entwicklertools des Browsers unter «Anwendung», «Cookies» die Häkchen ansehen."
+    },
+    "cors_reflect": {
+      "risk": "Besucht ein angemeldeter Benutzer eine präparierte Seite, kann diese in seinem Namen Daten abrufen und mitlesen.",
+      "steps": [
+        "Feste Liste erlaubter Herkünfte hinterlegen, nichts aus der Anfrage übernehmen.",
+        "`Access-Control-Allow-Credentials` nur setzen, wo es nötig ist."
+      ],
+      "check": "`curl -sI -H \"Origin: https://boese.example\" https://{asset}` nennt diese Herkunft nicht mehr."
+    },
+    "mixed_content": {
+      "risk": "Wer im Netz sitzt, kann die unverschlüsselt geladenen Teile austauschen und so die ganze Seite kontrollieren. Moderne Browser blockieren vieles davon, dann fehlen Funktionen.",
+      "steps": [
+        "Im Nachweis stehen die betroffenen Adressen. Überall http durch https ersetzen.",
+        "Als Auffangnetz `Content-Security-Policy: upgrade-insecure-requests` setzen."
+      ],
+      "check": "Seite öffnen und in der Konsole des Browsers nach «Mixed Content» suchen."
+    },
+    "sri_missing": {
+      "risk": "Wird der fremde Anbieter gehackt, läuft der veränderte Code auch auf dieser Seite, zum Beispiel um Kartendaten abzugreifen.",
+      "steps": [
+        "Skripte wenn möglich selbst hosten.",
+        "Sonst feste Versionen mit `integrity` und `crossorigin` einbinden."
+      ],
+      "check": "Im Quelltext der Seite haben fremde Skripte ein integrity-Attribut."
+    },
+    "js_lib_outdated": {
+      "risk": "Die bekannten Lücken betreffen meist eingeschleusten Code (XSS). Ob sie hier wirken, hängt davon ab, wie die Bibliothek benutzt wird.",
+      "steps": [
+        "Bibliothek aktualisieren, bei WordPress und ähnlichen Systemen meist über Theme oder Plugin.",
+        "Danach die Seite kurz durchklicken, alte Funktionen können brechen."
+      ],
+      "check": "Nach dem Update neu scannen, die Version steht im Nachweis."
+    },
+    "robots_sensitive": {
+      "risk": "Die Datei ist ein Wegweiser zu Bereichen, die niemand sehen soll. Schützen kann sie nichts.",
+      "steps": [
+        "Prüfen, ob die genannten Bereiche eine Anmeldung verlangen.",
+        "Die Pfade aus robots.txt entfernen."
+      ],
+      "check": "Die Pfade in einem privaten Browserfenster aufrufen: Zugriff verweigert."
+    },
+    "securitytxt_missing": {
+      "risk": "Wer eine Lücke findet, weiss nicht, wem er sie melden soll. Hinweise gehen verloren oder landen öffentlich im Netz.",
+      "steps": [
+        "Datei unter `/.well-known/security.txt` anlegen, mit `Contact:` und `Expires:`.",
+        "Auf securitytxt.org gibt es einen Generator.",
+        "Jährlichen Termin zum Erneuern eintragen."
+      ],
+      "check": "`https://{asset}/.well-known/security.txt` im Browser öffnen."
+    },
+    "securitytxt_expired": {
+      "risk": "Wer eine Lücke findet, weiss nicht, wem er sie melden soll. Hinweise gehen verloren oder landen öffentlich im Netz.",
+      "steps": [
+        "Datei unter `/.well-known/security.txt` anlegen, mit `Contact:` und `Expires:`.",
+        "Auf securitytxt.org gibt es einen Generator.",
+        "Jährlichen Termin zum Erneuern eintragen."
+      ],
+      "check": "`https://{asset}/.well-known/security.txt` im Browser öffnen."
+    },
+    "http_trace": {
+      "risk": "Heute ist das kaum noch direkt ausnutzbar. Es zeigt aber, dass der Server nicht gehärtet ist.",
+      "steps": [
+        "Apache: `TraceEnable off`. Bei anderen Servern die Methode TRACE sperren."
+      ],
+      "check": "`curl -sI -X TRACE https://{asset}` antwortet mit 403 oder 405."
+    },
+    "exposed_env": {
+      "risk": "Mit den Zugangsdaten aus der Datei kommen Fremde direkt an Datenbank, Mailversand oder Cloud-Konto. Suchmaschinen für Angreifer finden solche Dateien innert Stunden.",
+      "steps": [
+        "Datei sofort aus dem Webordner entfernen.",
+        "Jedes Passwort und jeden Schlüssel darin ersetzen, auch wenn kein Zugriff bekannt ist.",
+        "Zugriffsprotokoll nach Aufrufen der Datei durchsuchen.",
+        "Den Webserver so einstellen, dass er Dateien mit Punkt am Anfang nie ausliefert."
+      ],
+      "check": "Den Pfad aus dem Nachweis im privaten Browserfenster aufrufen: 403 oder 404."
+    },
+    "exposed_repo": {
+      "risk": "Der komplette Quellcode samt alter Versionen lässt sich herunterladen. Darin stehen oft Passwörter und Hinweise auf weitere Lücken.",
+      "steps": [
+        "Zugriff auf `/.git` und `/.svn` im Webserver sperren.",
+        "Verzeichnis aus dem Webordner entfernen und anders ausliefern.",
+        "Alle Zugangsdaten aus der ganzen Historie ersetzen."
+      ],
+      "check": "`https://{asset}/.git/HEAD` liefert 403 oder 404."
+    },
+    "exposed_backup": {
+      "risk": "Eine einzige Datei kann alle Kundendaten, Passwörter und den Quellcode enthalten. Ein Abruf ist ein meldepflichtiger Datenabfluss.",
+      "steps": [
+        "Datei sofort entfernen.",
+        "Zugriffsprotokoll prüfen: Wer hat sie heruntergeladen?",
+        "Bei fremdem Zugriff Meldepflicht nach Datenschutzgesetz klären und Passwörter ersetzen.",
+        "Sicherungen künftig ausserhalb des Webordners ablegen."
+      ],
+      "check": "Den Pfad aus dem Nachweis aufrufen: 403 oder 404."
+    },
+    "exposed_debug": {
+      "risk": "Fremde sehen Versionen, Pfade und teils laufende Anfragen oder Zugangsdaten. Das spart ihnen die Vorarbeit.",
+      "steps": [
+        "Seite entfernen oder nur für interne Adressen freigeben.",
+        "Prüfen, ob darauf Zugangsdaten sichtbar waren, und diese ersetzen."
+      ],
+      "check": "Den Pfad aus dem Nachweis aufrufen: 403 oder 404."
+    },
+    "dir_listing": {
+      "risk": "Fremde stöbern in Dateien, die nie öffentlich verlinkt wurden, zum Beispiel Entwürfe, Exporte oder alte Versionen.",
+      "steps": [
+        "Auflistung abschalten: Apache `Options -Indexes`, nginx `autoindex off;`.",
+        "Dateien im Verzeichnis durchsehen und Unnötiges löschen."
+      ],
+      "check": "Das Verzeichnis aus dem Nachweis aufrufen: keine Dateiliste mehr."
+    },
+    "admin_panel": {
+      "risk": "Angreifer probieren dort rund um die Uhr Passwörter aus und nutzen Lücken in der Oberfläche. Wer hineinkommt, steuert das ganze System.",
+      "steps": [
+        "Zugriff auf VPN oder feste Adressen beschränken.",
+        "Zweiten Faktor einschalten, Standardkonten umbenennen oder löschen.",
+        "Oberfläche aktuell halten. Bei Hosting-Paketen (cPanel) ist dafür der Hoster zuständig."
+      ],
+      "check": "Die Oberfläche von einem privaten Anschluss aus aufrufen: keine Anmeldeseite."
+    },
+    "port:admin_panel": {
+      "risk": "Angreifer probieren dort rund um die Uhr Passwörter aus und nutzen Lücken in der Oberfläche. Wer hineinkommt, steuert das ganze System.",
+      "steps": [
+        "Zugriff auf VPN oder feste Adressen beschränken.",
+        "Zweiten Faktor einschalten, Standardkonten umbenennen oder löschen.",
+        "Oberfläche aktuell halten. Bei Hosting-Paketen (cPanel) ist dafür der Hoster zuständig."
+      ],
+      "check": "Die Oberfläche von einem privaten Anschluss aus aufrufen: keine Anmeldeseite."
+    },
+    "smtp_no_starttls": {
+      "risk": "Eingehende Mails lassen sich auf dem Weg mitlesen und verändern. Manche Absender weigern sich, an solche Server zuzustellen.",
+      "steps": [
+        "Auf dem Mailserver STARTTLS mit TLS 1.2 und 1.3 einschalten.",
+        "Zertifikat auf den Namen des Mailservers ausstellen.",
+        "Bei gehosteter Mail den Anbieter fragen."
+      ],
+      "check": "`openssl s_client -starttls smtp -connect {asset}:25` zeigt TLS 1.2 oder 1.3."
+    },
+    "smtp_tls_old": {
+      "risk": "Eingehende Mails lassen sich auf dem Weg mitlesen und verändern. Manche Absender weigern sich, an solche Server zuzustellen.",
+      "steps": [
+        "Auf dem Mailserver STARTTLS mit TLS 1.2 und 1.3 einschalten.",
+        "Zertifikat auf den Namen des Mailservers ausstellen.",
+        "Bei gehosteter Mail den Anbieter fragen."
+      ],
+      "check": "`openssl s_client -starttls smtp -connect {asset}:25` zeigt TLS 1.2 oder 1.3."
+    },
+    "smtp_cert_invalid": {
+      "risk": "Die Verschlüsselung funktioniert, der Absender kann aber nicht prüfen, ob er mit dem richtigen Server spricht. Strenge Absender stellen nicht zu.",
+      "steps": [
+        "Zertifikat einer öffentlichen Stelle für {asset} ausstellen.",
+        "Automatische Erneuerung einrichten."
+      ],
+      "check": "`openssl s_client -starttls smtp -connect {asset}:25` meldet «Verify return code: 0»."
+    },
+    "mx_no_ptr": {
+      "risk": "Ausgehende Mails werden bei grossen Anbietern wie Gmail oder Outlook abgewiesen oder landen im Spam.",
+      "steps": [
+        "Beim Internet- oder Server-Anbieter einen PTR-Eintrag für die Adresse des Mailservers bestellen.",
+        "Der PTR-Name muss wieder auf dieselbe Adresse zeigen."
+      ],
+      "check": "`nslookup` mit der IP-Adresse des Mailservers zeigt seinen Namen."
+    },
+    "port:remote_access": {
+      "risk": "Angreifer probieren hier ständig gestohlene und einfache Passwörter. Mit einem Treffer sitzen sie am Bildschirm des Servers. Offener Fernzugriff ist einer der häufigsten Startpunkte für Ransomware.",
+      "steps": [
+        "Port {port} an der Firewall sofort für das Internet sperren.",
+        "Fernzugriff nur noch über VPN mit zweitem Faktor.",
+        "Anmeldeprotokolle auf fremde Zugriffe prüfen.",
+        "Passwörter der Konten ersetzen, die sich dort anmelden dürfen."
+      ],
+      "check": "Von ausserhalb des Firmennetzes: `nmap -Pn -p {port} {asset}`. Erwartet wird «filtered» oder «closed»."
+    },
+    "port:database": {
+      "risk": "Bei schwachem oder fehlendem Passwort lassen sich alle Daten kopieren, verändern oder löschen. Erpresser löschen offene Datenbanken automatisiert und hinterlassen eine Zahlungsforderung.",
+      "steps": [
+        "Port {port} an der Firewall sperren, nur der Anwendungsserver darf zugreifen.",
+        "Datenbank nur auf der internen Adresse lauschen lassen (z. B. `bind-address = 127.0.0.1`).",
+        "Konten prüfen: keine leeren Passwörter, kein Administrator von aussen."
+      ],
+      "check": "Von ausserhalb des Firmennetzes: `nmap -Pn -p {port} {asset}`. Erwartet wird «filtered» oder «closed»."
+    },
+    "port:file_sharing": {
+      "risk": "Dateien und Passwörter können mitgelesen oder ohne Anmeldung abgerufen werden. Über SMB haben sich Schadprogramme wie WannaCry weltweit verbreitet.",
+      "steps": [
+        "Port {port} an der Firewall sperren.",
+        "Für den Dateiaustausch SFTP oder eine Lösung über HTTPS mit zweitem Faktor nutzen.",
+        "Prüfen, ob anonymer Zugriff möglich war und welche Dateien dort lagen."
+      ],
+      "check": "Von ausserhalb des Firmennetzes: `nmap -Pn -p {port} {asset}`. Erwartet wird «filtered» oder «closed»."
+    },
+    "port:ics": {
+      "risk": "Wer den Port erreicht, kann in vielen Fällen Werte lesen und Befehle senden, ohne Passwort. Das kann Anlagen stoppen oder beschädigen und Menschen gefährden.",
+      "steps": [
+        "Port {port} sofort sperren, zum Beispiel an der Firewall oder am Mobilfunkrouter.",
+        "Fernwartung nur über VPN mit zweitem Faktor und einen Sprungserver.",
+        "Lieferanten und Betreiber der Anlage informieren.",
+        "Einstellungen der Steuerung mit dem Sollzustand vergleichen."
+      ],
+      "check": "Von ausserhalb des Firmennetzes: `nmap -Pn -p {port} {asset}`. Erwartet wird «filtered» oder «closed»."
+    },
+    "port:container": {
+      "risk": "Über diese Schnittstelle lassen sich Container starten. Ist sie ungeschützt, gehört Angreifern in Minuten der ganze Server, oft zuerst für Kryptomining.",
+      "steps": [
+        "Port {port} an der Firewall sperren.",
+        "Schnittstelle nur intern und mit Zertifikaten (mTLS) betreiben.",
+        "Laufende Container auf unbekannte Abbilder prüfen.",
+        "Zugangsdaten ersetzen, die im Cluster liegen."
+      ],
+      "check": "Von ausserhalb des Firmennetzes: `nmap -Pn -p {port} {asset}`. Erwartet wird «filtered» oder «closed»."
+    },
+    "port:messaging": {
+      "risk": "Fremde können Nachrichten von Geräten und Anwendungen mitlesen oder falsche einschleusen, zum Beispiel Schaltbefehle.",
+      "steps": [
+        "Zugriff auf Port {port} auf bekannte Adressen beschränken.",
+        "Anmeldung und TLS erzwingen, anonyme Verbindungen verbieten.",
+        "Standardkonten wie guest entfernen."
+      ],
+      "check": "Von ausserhalb des Firmennetzes: `nmap -Pn -p {port} {asset}`. Erwartet wird «filtered» oder «closed»."
+    },
+    "port:legacy_mail": {
+      "risk": "Wer im selben WLAN mithört, kann Mail-Passwörter lesen, wenn das Programm ohne Verschlüsselung verbindet. Mit dem Postfach lassen sich danach andere Konten zurücksetzen.",
+      "steps": [
+        "Mailprogramme auf IMAP über Port 993 oder POP3 über 995 umstellen.",
+        "Danach Port {port} schliessen oder STARTTLS erzwingen.",
+        "Bei gehosteter Mail entscheidet der Hoster darüber."
+      ],
+      "check": "Von ausserhalb des Firmennetzes: `nmap -Pn -p {port} {asset}`. Erwartet wird «filtered» oder «closed»."
+    },
+    "port:ssh": {
+      "risk": "Automaten probieren hier dauernd Passwörter. Mit Schlüsseln statt Passwörtern und aktuellen Updates ist das Risiko klein.",
+      "steps": [
+        "Anmeldung mit Passwort abschalten: `PasswordAuthentication no`.",
+        "Direkte Anmeldung als root verbieten: `PermitRootLogin no`.",
+        "Zugriff wenn möglich auf feste Adressen oder VPN beschränken."
+      ],
+      "check": "`ssh -o PubkeyAuthentication=no {asset}` wird ohne Passwortfrage abgewiesen."
+    },
+    "port:vpn_legacy": {
+      "risk": "Die Verschlüsselung von PPTP ist seit Jahren gebrochen. Wer mithört, kann das Passwort ermitteln und sich danach selbst ins Firmennetz einwählen.",
+      "steps": [
+        "Neues VPN mit IKEv2, WireGuard oder dem SSL-VPN der Firewall und zweitem Faktor einrichten.",
+        "Benutzer umstellen, dann Port {port} schliessen.",
+        "Passwörter ersetzen, die über PPTP benutzt wurden."
+      ],
+      "check": "Von ausserhalb des Firmennetzes: `nmap -Pn -p {port} {asset}`. Erwartet wird «filtered» oder «closed»."
+    },
+    "port:vpn": {
+      "risk": "Ein VPN muss erreichbar sein. Lücken in VPN-Gateways werden aber oft innert Tagen nach Bekanntwerden ausgenutzt.",
+      "steps": [
+        "Sicherheitsmeldungen des Herstellers abonnieren und Updates sofort einspielen.",
+        "Zweiten Faktor für alle Konten erzwingen.",
+        "Die Verwaltungsoberfläche nicht am selben Ort öffentlich anbieten."
+      ],
+      "check": "Firmware-Version mit der neusten Version des Herstellers vergleichen."
+    },
+    "port:voip": {
+      "risk": "Betrüger telefonieren auf Kosten der Firma ins teure Ausland. An einem Wochenende können so hohe Rechnungen entstehen.",
+      "steps": [
+        "Port {port} nur für die Adressen des Telefonanbieters öffnen.",
+        "Lange Passwörter für alle Nebenstellen setzen.",
+        "Beim Anbieter ein Kostenlimit und Auslandssperren einrichten."
+      ],
+      "check": "Von ausserhalb des Firmennetzes: `nmap -Pn -p {port} {asset}`. Erwartet wird «filtered» oder «closed»."
+    },
+    "port:directory": {
+      "risk": "Fremde können Benutzernamen, E-Mail-Adressen und den Aufbau der Firma auslesen und damit gezielt Passwörter ausprobieren.",
+      "steps": [
+        "Port {port} an der Firewall sperren.",
+        "Externe Anwendungen über VPN oder eine Anmeldung per SAML/OIDC anbinden.",
+        "Anonyme Abfragen im Verzeichnis verbieten."
+      ],
+      "check": "Von ausserhalb des Firmennetzes: `nmap -Pn -p {port} {asset}`. Erwartet wird «filtered» oder «closed»."
+    },
+    "port:rpc": {
+      "risk": "Der Dienst verrät Namen, Freigaben und Benutzer und hatte schon mehrere Lücken, über die sich Würmer verbreitet haben. Er wird im Internet nie gebraucht.",
+      "steps": [
+        "Port {port} an der Firewall sperren.",
+        "Prüfen, ob auch die Ports 135 bis 139 und 445 offen sind, und gemeinsam sperren."
+      ],
+      "check": "Von ausserhalb des Firmennetzes: `nmap -Pn -p {port} {asset}`. Erwartet wird «filtered» oder «closed»."
+    },
+    "port:snmp": {
+      "risk": "Mit dem Standardpasswort «public» lässt sich die ganze Netzwerkkonfiguration lesen, mit «private» teils auch ändern. Ausserdem lässt sich das Gerät für Angriffe auf andere missbrauchen.",
+      "steps": [
+        "Port {port} an der Firewall sperren.",
+        "Standardpasswörter ersetzen, besser auf SNMPv3 wechseln.",
+        "Abfragen nur vom Überwachungsserver zulassen."
+      ],
+      "check": "Von ausserhalb: `snmpwalk -v2c -c public {asset}` läuft in eine Zeitüberschreitung."
+    },
+    "port:printer": {
+      "risk": "Fremde können drucken, Druckaufträge abfangen und den Drucker als Einstieg ins interne Netz benutzen.",
+      "steps": [
+        "Port {port} an der Firewall sperren.",
+        "Drucker in ein eigenes Netz legen und die Firmware aktualisieren."
+      ],
+      "check": "Von ausserhalb des Firmennetzes: `nmap -Pn -p {port} {asset}`. Erwartet wird «filtered» oder «closed»."
+    },
+    "port:web_alt": {
+      "risk": "Auf solchen Ports laufen oft Testversionen oder Verwaltungsseiten, die beim Absichern vergessen gehen.",
+      "steps": [
+        "Im Browser nachsehen, was dort läuft: Adresse {asset} mit Port {port}.",
+        "Nicht gebraucht: Dienst beenden oder Port sperren.",
+        "Gebraucht: hinter den normalen Webserver mit HTTPS legen und eine Anmeldung verlangen."
+      ],
+      "check": "Von ausserhalb des Firmennetzes: `nmap -Pn -p {port} {asset}`. Erwartet wird «filtered» oder «closed»."
+    },
+    "port:dns": {
+      "risk": "Beantwortet der Server Anfragen von jedem, wird er für Überlastungsangriffe auf andere benutzt. Ein reiner Nameserver für die eigene Domain ist unproblematisch.",
+      "steps": [
+        "Prüfen, ob der Server Nameserver für die eigene Domain sein soll.",
+        "Rekursion für fremde Adressen abschalten.",
+        "Sonst Port {port} sperren."
+      ],
+      "check": "Von ausserhalb: `nslookup example.com {asset}` wird abgelehnt."
+    },
+    "port:mail": {
+      "risk": "Für diesen Dienst ist es normal, erreichbar zu sein.",
+      "steps": [
+        "Dienst aktuell halten."
+      ],
+      "check": "Keine Kontrolle nötig, sofern der Dienst gewollt ist."
+    },
+    "port:web": {
+      "risk": "Für diesen Dienst ist es normal, erreichbar zu sein.",
+      "steps": [
+        "Dienst aktuell halten."
+      ],
+      "check": "Keine Kontrolle nötig, sofern der Dienst gewollt ist."
+    },
+    "hosting:database": {
+      "risk": "Bei einem schwachen Passwort lassen sich die Daten der Website kopieren, verändern oder löschen. Weil der Hoster den Server betreibt, kann die Firma den Port meist nicht selbst schliessen.",
+      "steps": [
+        "Im Hosting-Panel beim Fernzugriff auf die Datenbank alle Einträge löschen, die niemand braucht.",
+        "Für jeden Datenbankbenutzer ein eigenes, langes Passwort setzen und alte Benutzer löschen.",
+        "Beim Hoster nachfragen, ob sich Port {port} von aussen sperren lässt."
+      ],
+      "check": "Im Hosting-Panel ist kein Fernzugriff mit Platzhalter mehr eingetragen. Der Port selbst kann offen bleiben, solange der Hoster ihn nicht sperrt."
+    },
+    "hosting:file_sharing": {
+      "risk": "Wer mithört, kann das FTP-Passwort lesen und danach die Website verändern oder Schadcode ablegen.",
+      "steps": [
+        "Im FTP-Programm auf SFTP oder «FTP über TLS» umstellen.",
+        "FTP-Konten löschen, die niemand mehr braucht.",
+        "Passwörter ersetzen, die bisher unverschlüsselt übertragen wurden."
+      ],
+      "check": "Das FTP-Programm zeigt beim Verbinden SFTP oder TLS an."
     }
   }
 }

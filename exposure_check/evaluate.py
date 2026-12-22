@@ -35,7 +35,7 @@ class Collector:
         self.rules = rules
         self.items: Dict[str, dict] = {}
 
-    def add(self, fid: str, asset: str, evidence: str = "") -> None:
+    def add(self, fid: str, asset: str, evidence: str = "", cves: Optional[List[str]] = None) -> None:
         if fid not in self.items:
             rules = self.rules
             group = None
@@ -65,7 +65,10 @@ class Collector:
             self.items[fid] = f
         f = self.items[fid]
         if not any(a["asset"] == asset for a in f["assets"]):
-            f["assets"].append({"asset": asset, "evidence": evidence})
+            entry = {"asset": asset, "evidence": evidence}
+            if cves:
+                entry["cves"] = list(cves)
+            f["assets"].append(entry)
 
     def soften(self, fid: str, severity: str) -> None:
         """Mildere Einstufung und eigene Texte für Dienste auf Shared Hosting."""
@@ -423,7 +426,7 @@ def eval_ips(result: dict, c: Collector) -> None:
             lst.sort(key=lambda x: cve_sort_key(x, cves.get(x)))
             shown = ", ".join(fmt_cve(x, cves.get(x)) for x in lst[:6])
             more = f" und {len(lst) - 6} weitere" if len(lst) > 6 else ""
-            c.add(fid, ip, f"{len(lst)} CVE(s): {shown}{more}{host_txt}")
+            c.add(fid, ip, f"{len(lst)} CVE(s): {shown}{more}{host_txt}", lst)
     # Milder bewertet wird nur, wenn alle betroffenen Adressen Shared Hosting sind
     for port in soft - hard:
         c.soften(f"port_{port}", hosting_ports[str(port)])

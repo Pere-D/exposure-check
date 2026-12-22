@@ -18,7 +18,7 @@
   function sortedKeys(o) { return Object.keys(o || {}).sort(cmp); }
 
   function Collector(rules) { this.rules = rules; this.items = {}; }
-  Collector.prototype.add = function (fid, asset, evidence) {
+  Collector.prototype.add = function (fid, asset, evidence, cves) {
     evidence = evidence || "";
     if (!this.items[fid]) {
       var rules = this.rules, f, group = null;
@@ -47,7 +47,10 @@
       this.items[fid] = f;
     }
     var it = this.items[fid];
-    if (!it.assets.some(function (a) { return a.asset === asset; })) it.assets.push({ asset: asset, evidence: evidence });
+    if (it.assets.some(function (a) { return a.asset === asset; })) return;
+    var entry = { asset: asset, evidence: evidence };
+    if (cves) entry.cves = cves.slice();
+    it.assets.push(entry);
   };
   // Mildere Einstufung und eigene Texte für Dienste auf Shared Hosting
   Collector.prototype.soften = function (fid, severity) {
@@ -346,7 +349,7 @@
         var lst = buckets[fid].slice().sort(cveCompare(cves));
         var shown = lst.slice(0, 6).map(function (x) { return fmtCve(x, cves[x]); }).join(", ");
         var more = lst.length > 6 ? " und " + (lst.length - 6) + " weitere" : "";
-        c.add(fid, ip, lst.length + " CVE(s): " + shown + more + hostTxt);
+        c.add(fid, ip, lst.length + " CVE(s): " + shown + more + hostTxt, lst);
       });
     });
     // Milder bewertet wird nur, wenn alle betroffenen Adressen Shared Hosting sind

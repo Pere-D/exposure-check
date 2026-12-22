@@ -57,7 +57,7 @@ CVES = {
     "CVE-2023-0001": {"cvss": 9.8, "epss": 0.1, "kev": False, "ransomware": False, "summary": "x"},
 }
 KEV = {"catalogVersion": "2026.12.18", "vulnerabilities": [
-    {"cveID": c, "knownRansomwareCampaignUse": "Known" if d["ransomware"] else "Unknown"} for c, d in CVES.items() if d["kev"]]}
+    {"cveID": c, "vendorProject": "Apache", "product": "HTTP Server", "dateAdded": "2021-11-03", "knownRansomwareCampaignUse": "Known" if d["ransomware"] else "Unknown"} for c, d in CVES.items() if d["kev"]]}
 CRT = [{"name_value": "example.ch\nwww.example.ch", "common_name": "example.ch"},
        {"name_value": "*.example.ch\nvpn.example.ch", "common_name": "vpn.example.ch"},
        {"name_value": "cdn.example.ch\nshop.example.ch\nintern.example.ch", "common_name": "cdn.example.ch"},
@@ -79,9 +79,9 @@ def gcs(path):
 
 def cve_record(cve):
     d = CVES[cve]
-    return {"dataType": "CVE_RECORD", "containers": {
+    return {"dataType": "CVE_RECORD", "cveMetadata": {"datePublished": "2021-10-05T00:00:00"}, "containers": {
         "cna": {"descriptions": [{"lang": "en", "value": d["summary"]}], "metrics": [{"other": {}}]},
-        "adp": [{"metrics": [{"cvssV3_1": {"baseScore": d["cvss"]}}]}]}}
+        "adp": [{"metrics": [{"cvssV3_1": {"baseScore": d["cvss"], "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"}}]}]}}
 
 
 def epss(cves):

@@ -121,18 +121,20 @@
     function meta(f, more) {
       return '<p class="px-dim">' + (more || []).concat([f.confirmed === false ? "Nicht bestätigt, bitte prüfen" : "", "Aufwand: " + esc(P.effortLabel(f, rules)), P.slaLabel(f) ? "Frist: " + esc(P.slaLabel(f)) : ""]).filter(Boolean).join(" · ") + "</p>";
     }
+    function risk(h) { return h ? "<p><b>Was kann passieren?</b> " + h.risk + "</p>" : ""; }
     if (!r.findings.length) return null;
     var html = rated.map(function (f) {
-      var c = cut(f.assets, MAX_ASSETS), refs = P.refsText(f, rules);
+      var c = cut(f.assets, MAX_ASSETS), refs = P.refsText(f, rules), h = P.helpOf(f, r, rules), cards = P.cveCards(f, r, rules);
       return '<article class="px-finding px-' + P.cls(f.severity) + '"><header>' + sev(f.severity, rules.severity_labels[f.severity]) + "<h3>" + esc(f.title) + '</h3><span class="px-dim">' + esc(((rules.categories || {})[f.category] || {}).label || f.category) + "</span></header>" +
-        "<p>" + esc(f.description) + '</p><p class="px-reco"><b>Empfehlung:</b> ' + esc(f.recommendation) + "</p>" +
+        "<p>" + esc(f.description) + '</p>' + risk(h) + cards +
+        '<div class="px-reco"><h4>So beheben</h4><p>' + esc(f.recommendation) + "</p>" + P.steps(h) + "</div>" + (h ? "<p><b>So kontrollieren:</b> " + h.check + "</p>" : "") +
         '<dl class="px-assets">' + c.shown.map(function (a) { return '<div><dt class="mono">' + esc(a.asset) + "</dt><dd>" + esc(a.evidence) + "</dd></div>"; }).join("") + "</dl>" +
         (c.rest ? '<p class="px-dim">Und ' + plural(c.rest, "weiteres System", "weitere Systeme") + ". Die ganze Liste steht in der CSV-Datei.</p>" : "") +
         meta(f) + (refs ? '<p class="px-dim">Bezug: ' + esc(refs) + "</p>" : "") + "</article>";
     }).join("");
     if (low.length) {
       html += (rated.length ? "<h3>Weitere Punkte mit tiefem Schweregrad</h3>" : "") + '<div class="px-low-list">' + P.table(["Finding", "Betroffen"], low.map(function (f) {
-        return "<tr><td>" + sev(f.severity, rules.severity_labels[f.severity]) + " <b>" + esc(f.title) + "</b><p>" + esc(f.description) + "</p><p><b>Empfehlung:</b> " + esc(f.recommendation) + "</p>" + meta(f) + '</td><td class="mono">' + assetNames(f, 5) + "</td></tr>";
+        return "<tr><td>" + sev(f.severity, rules.severity_labels[f.severity]) + " <b>" + esc(f.title) + "</b><p>" + esc(f.description) + "</p>" + risk(P.helpOf(f, r, rules)) + "<p><b>Empfehlung:</b> " + esc(f.recommendation) + "</p>" + meta(f) + '</td><td class="mono">' + assetNames(f, 5) + "</td></tr>";
       }).join("")) + "</div>";
     }
     if (!rated.length && !low.length) html = "<p>Es wurden keine offenen Schwächen gefunden.</p>";

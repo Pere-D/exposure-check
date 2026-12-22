@@ -368,24 +368,48 @@
 
   // CVEDB von Shodan erlaubt keine Browser-Anfragen. Darum: CISA KEV, FIRST EPSS und CVSS aus der CVE-Liste.
   var kevCache = null;
-  function cvssFromRecord(d) {
+  function metricFromRecord(d) {
     var c = (d && d.containers) || {}, groups = [(c.cna && c.cna.metrics) || []];
     (c.adp || []).forEach(function (a) { groups.push(a.metrics || []); });
     var keys = ["cvssV3_1", "cvssV3_0", "cvssV4_0", "cvssV2_0"];
     for (var k = 0; k < keys.length; k++) for (var g = 0; g < groups.length; g++) for (var i = 0; i < groups[g].length; i++) {
       var m = groups[g][i][keys[k]];
-      if (m && typeof m.baseScore === "number") return m.baseScore;
+      if (m && typeof m.baseScore === "number") return m;
     }
     return null;
   }
+  function cvssFromRecord(d) { var m = metricFromRecord(d); return m ? m.baseScore : null; }
   function summaryFromRecord(d) {
     var desc = (d && d.containers && d.containers.cna && d.containers.cna.descriptions) || [];
     var en = desc.filter(function (x) { return /^en/i.test(x.lang || ""); })[0] || desc[0];
     return en ? String(en.value || "").slice(0, 300) : "";
   }
+  // Produkt und betroffene Versionen: zuerst laut Herausgeber des Eintrags, sonst laut CISA
+  function affectedFromRecord(c) {
+    var out = { vendor: "", product: "", affected: [] }, cisa = (c.adp || []).filter(function (x) { return (x.providerMetadata || {}).shortName === "CISA-ADP"; });
+    function text(v) { v = String(v === null || v === undefined ? "" : v).trim(); return /^(n\/a|unspecified|unknown|-)$/i.test(v) ? "" : v.slice(0, 80); }
+    [c.cna || {}].concat(cisa).some(function (x) {
+      (x.affected || []).forEach(function (a) {
+        var name = text(a.product) || text(a.packageName);
+        if (!name || (out.product && name !== out.product)) return;           // nur das erste genannte Produkt
+        if (!out.product) { out.product = name; out.vendor = text(a.vendor); }
+        (a.versions || []).forEach(function (v) {
+          if (v.status !== "affected" || v.versionType === "rpm" || v.versionType === "git" || out.affected.length >= 8) return;
+          var to = text(v.lessThan), incl = text(v.lessThanOrEqual), r = { from: text(v.version), to: to || incl, incl: !to && !!incl };
+          if (r.from || r.to) out.affected.push(r);
+        });
+      });
+      return !!out.product;
+    });
+    return out;
+  }
   // Zusatzangaben aus dem CVE-Eintrag: Art der Schwachstelle, bestritten, von Red Hat behobene Paketversionen
   function detailsFromRecord(d) {
     var c = (d && d.containers) || {}, all = [c.cna || {}].concat(c.adp || []), out = { cwe: "", disputed: ((c.cna || {}).tags || []).indexOf("disputed") >= 0, fixed: [] };
+    var metric = metricFromRecord(d), day = String(((d && d.cveMetadata) || {}).datePublished || "").slice(0, 10);
+    out.vector = metric && /^[\w:.\/]{1,120}$/.test(metric.vectorString || "") ? metric.vectorString : "";
+    out.published = /^\d{4}-\d\d-\d\d$/.test(day) ? day : "";
+    Object.assign(out, affectedFromRecord(c));
     all.forEach(function (x) {
       (x.problemTypes || []).forEach(function (p) {
         (p.descriptions || []).forEach(function (t) { if (!out.cwe && /^CWE-\d+$/.test(t.cweId || "")) out.cwe = t.cweId; });
@@ -411,12 +435,17 @@
   }
   async function enrichCves(cves, sources) {
     var out = {}, limit = 150;
-    cves.forEach(function (c) { out[c] = { cvss: null, epss: null, kev: false, ransomware: false, summary: "", cwe: "", disputed: false, fixed: [] }; });
+    cves.forEach(function (c) { out[c] = { cvss: null, epss: null, kev: false, ransomware: false, summary: "", cwe: "", disputed: false, fixed: [],
+      vector: "", published: "", vendor: "", product: "", affected: [], kev_added: "" }; });
     try {   // KEV über alle CVEs, nicht nur über die angereicherten
       if (!kevCache) kevCache = await withRetry(function () { return fetchJson(KEV_URL, { timeout: 45000 }); }, 1);
       if (!Array.isArray(kevCache.vulnerabilities)) throw new Error("unerwartetes Format");
       kevCache.vulnerabilities.forEach(function (v) {
-        if (out[v.cveID]) { out[v.cveID].kev = true; out[v.cveID].ransomware = v.knownRansomwareCampaignUse === "Known"; }
+        var o = out[v.cveID];
+        if (!o) return;
+        o.kev = true; o.ransomware = v.knownRansomwareCampaignUse === "Known";
+        o.kev_added = /^\d{4}-\d\d-\d\d$/.test(v.dateAdded || "") ? v.dateAdded : "";
+        o.vendor = String(v.vendorProject || "").slice(0, 80); o.product = String(v.product || "").slice(0, 80);
       });
       sources["CISA KEV"] = "ok (Katalog " + (kevCache.catalogVersion || "?") + ")";
     } catch (e) { kevCache = null; sources["CISA KEV"] = "Fehler: " + (e.message || "nicht erreichbar"); }
@@ -435,7 +464,11 @@
       if (!url) return;
       try {
         var rec = await withRetry(function () { return fetchJson(url, { timeout: 20000, notFoundOk: true }); }, 1);
-        if (rec) { out[cve].cvss = cvssFromRecord(rec); out[cve].summary = summaryFromRecord(rec); Object.assign(out[cve], detailsFromRecord(rec)); }
+        if (rec) {
+          var more = detailsFromRecord(rec);
+          if (!more.product || out[cve].kev && more.product === more.product.toLowerCase()) { delete more.vendor; delete more.product; }   // der KEV-Katalog nennt das Produkt lesbarer
+          out[cve].cvss = cvssFromRecord(rec); out[cve].summary = summaryFromRecord(rec); Object.assign(out[cve], more);
+        }
         if (out[cve].cvss === null) missing++;
       } catch (e) { errors++; }
     });

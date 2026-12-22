@@ -98,7 +98,7 @@ def test_web_pdf(site, sample_raw, tmp_path):  # noqa: F811
         page.set_viewport_size({"width": 665, "height": 900})                       # 176 mm Satzspiegel
         wide = page.evaluate("[...document.querySelectorAll('.px-body table, .px-body article, .px-body svg')].filter(e => e.getBoundingClientRect().right > 667).length")
         assert wide == 0 and not page.is_visible("#report")
-        page.emulate_media(media="screen")
+        page.emulate_media(media="null")                                          # zurück auf Normal, «screen» gälte auch für page.pdf()
         page.set_viewport_size({"width": 1280, "height": 900})
 
         # Kurzfassung ohne interne Angaben

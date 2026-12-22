@@ -25,6 +25,16 @@ RECORDS = [
                                          rpm("0:8.0p1-1.el8", EL8 + ".6 Extended Update Support"), rpm("0:1", status="affected"), {"product": None}]}}},
     {"containers": {"cna": {"problemTypes": [{"descriptions": [{"description": "n/a"}, {"cweId": "x<b>"}]}], "affected": [{"product": "n/a", "versions": [{"version": "n/a"}]}]}}},
     {}, {"containers": {"cna": {"tags": None, "affected": None}, "adp": None}},
+    {"cveMetadata": {"datePublished": "2024-06-09T19:42:36Z"}, "containers": {"cna": {
+        "metrics": [{"cvssV3_1": {"baseScore": 9.8, "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}}],
+        "affected": [{"vendor": "PHP Group", "product": "PHP", "versions": [{"version": "8.1.*", "lessThan": "8.1.29", "status": "affected"},
+                      {"version": "7", "status": "unaffected"}, {"version": "abc", "versionType": "git", "status": "affected"}]},
+                     {"vendor": "x", "product": "Anderes", "versions": [{"version": "1", "status": "affected"}]}]}}},
+    {"cveMetadata": {"datePublished": "bald"}, "containers": {"cna": {"affected": [{"vendor": "n/a", "product": "n/a"}],
+        "metrics": [{"cvssV3_1": {"baseScore": 7.5, "vectorString": "<b>"}}]}, "adp": [
+        {"providerMetadata": {"shortName": "CVE"}, "affected": [{"product": "falsch"}]},
+        {"providerMetadata": {"shortName": "CISA-ADP"}, "affected": [{"packageName": "openssh", "vendor": "unknown", "versions": [
+            {"version": "0", "lessThanOrEqual": "9.9p1", "status": "affected"}]}]}]}},
 ]
 
 
@@ -36,9 +46,13 @@ def test_record_details_match():
     js = json.loads(subprocess.run([NODE, "-e", script, str(WEB_DIR)], input=json.dumps(RECORDS), capture_output=True, text=True, check=True).stdout)
     py = [details_from_record(r) for r in RECORDS]
     assert js == py
-    assert py[0] == {"cwe": "CWE-78", "disputed": True, "fixed": []}
+    none = {"vector": "", "published": "", "vendor": "", "product": "", "affected": []}
+    assert py[0] == {"cwe": "CWE-78", "disputed": True, "fixed": [], **none}
     assert py[1]["fixed"] == [EL8 + ": 8.0p1-26.el8_10", "Red Hat Enterprise Linux 9: 8.7p1-45.el9"]
-    assert py[2] == py[3] == py[4] == {"cwe": "", "disputed": False, "fixed": []}
+    assert py[2] == py[3] == py[4] == {"cwe": "", "disputed": False, "fixed": [], **none}
+    assert py[5] == {"cwe": "", "disputed": False, "fixed": [], "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "published": "2024-06-09",
+                     "vendor": "PHP Group", "product": "PHP", "affected": [{"from": "8.1.*", "to": "8.1.29", "incl": False}]}
+    assert py[6] == {"cwe": "", "disputed": False, "fixed": [], **none, "product": "openssh", "affected": [{"from": "0", "to": "9.9p1", "incl": True}]}
 
 
 def cve(summary, cvss=None, epss=None, **kw):
