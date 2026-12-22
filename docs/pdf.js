@@ -8,6 +8,9 @@
   var R = root.ECRender, P = R.parts, esc = R.esc;
   var MAX_ASSETS = 10, MAX_CVES = 8, MAX_CHANGES = 25, MAX_HOSTS = 120;
 
+  // Logo: kantiges e als Schutzwall mit Lücke, das Quadrat ist die offene Stelle (auch in assets/logo.svg und im Seitenkopf)
+  var LOGO = '<path d="M5.25 16h21.5v-5.75l-5.75-6H11l-5.75 6v11.5l5.75 6h7" fill="none" stroke="#3ee6d2" stroke-width="4.5"/><path d="M22.4 22H29v6.6h-6.6z" fill="#ffc83d"/>';
+
   function day(iso) { return R.fmtDate(iso, true); }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
   function sev(level, text) { return '<span class="px-sev px-' + P.cls(level) + '">' + esc(text) + "</span>"; }
@@ -62,7 +65,7 @@
     var countries = Object.keys(r.ips || {}).map(function (ip) { return (r.ips[ip].asn || {}).cc; }).filter(function (x, i, all) { return x && all.indexOf(x) === i; }).sort();
     function fact(k, v) { return v ? "<div><dt>" + k + "</dt><dd>" + esc(v) + "</dd></div>" : ""; }
     return '<section class="px-cover">' + world(r) +
-      '<p class="px-brand"><svg viewBox="0 0 32 32"><path d="M16 4 6 8v7c0 6.3 4.2 11.3 10 13 5.800-1.700 10-6.700 10-13V8z"/><path d="m11.500 16 3.300 3.300 5.700-6.600"/></svg>exposure-check</p>' +
+      '<p class="px-brand"><svg viewBox="0 0 32 32">' + LOGO + '</svg>exposure-check</p>' +
       '<div class="px-title"><div><p class="px-kicker">Externer Exposure-Report' + (s.preliminary ? " · vorläufig" : "") + '</p><h1 class="' + (len > 34 ? "px-xlong" : len > 20 ? "px-long" : "") + '">' + esc(m.domain) + "</h1>" +
       '<p class="px-sub">Was Angreifer von aussen sehen, wie ernst es ist und was zuerst zu tun ist.</p></div>' + ring(s) + "</div>" +
       '<dl class="px-facts">' + fact("Stand", R.fmtDate(m.finished || m.started)) + fact("Erstellt für", o.forWhom) + fact("Erstellt von", o.by) + fact("Umfang der Prüfung", P.MODE_LABELS[m.mode] || m.mode) +
@@ -271,6 +274,10 @@
   function boot() {
     var data = JSON.parse(document.getElementById("ec-data").textContent), rules = JSON.parse(document.getElementById("ec-rules").textContent);
     R.render(data, rules, document.getElementById("report"), { standalone: true });
+    var icon = document.createElement("link");
+    icon.rel = "icon";
+    icon.href = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#060a12"/><g transform="translate(3.2 3.2) scale(.8)">' + LOGO + "</g></svg>");
+    document.head.appendChild(icon);
     attach(function () { return { result: data, rules: rules }; });
   }
 

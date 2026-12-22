@@ -1,4 +1,4 @@
-# exposure-check
+# <img src="docs/assets/logo.svg" width="30" height="30" alt=""> exposure-check
 
 Externe Angriffsfläche einer Domain prüfen, als Aussensicht für die Lieferantenbewertung (TPRM): Subdomains, DNS- und E-Mail-Sicherheit, offene Ports, mögliche Schwachstellen, TLS und Security-Header, dazu Hosting, Drittanbieter und ähnliche Domains. Ergebnis ist ein Report mit Note von A bis F, Massnahmenplan und Bezug zu gängigen Standards.
 
