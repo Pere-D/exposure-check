@@ -316,7 +316,7 @@
       var s = r.score, tr = document.createElement("tr"), cat = s.categories;
       function cell(text, cls) { var td = document.createElement("td"); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; }
       var link = document.createElement("button");
-      link.type = "button"; link.className = "linklike mono"; link.textContent = r.meta.domain;
+      link.type = "button"; link.className = "linklike mono"; link.innerHTML = ECRender.fav(r.meta.domain) + ECRender.esc(r.meta.domain);
       link.addEventListener("click", function () { show(r); reportEl.scrollIntoView({ behavior: "smooth", block: "start" }); });
       tr.appendChild(document.createElement("td")).appendChild(link);
       cell(s.grade || "?", "grade g-" + (s.grade || "na"));
@@ -565,6 +565,7 @@
     return;
   }
   document.querySelectorAll("[data-ico]").forEach(function (n) { n.insertAdjacentHTML("afterbegin", ECRender.icon(n.getAttribute("data-ico"))); });
+  [reportEl, portfolioEl].forEach(function (el) { ECFavicon.watch(el, function () { return $("#opt-fav").checked; }); });
   form.addEventListener("submit", function (e) { e.preventDefault(); run(input.value); });
   loadRules().catch(function () { say("Die Regeln (rules.json) konnten nicht geladen werden."); });
   loadSums().then(function () { if (state.result) renderStep2(); });

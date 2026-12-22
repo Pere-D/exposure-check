@@ -38,6 +38,8 @@
   function icon(name) {
     return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="' + (ICONS[name] || ICONS.other) + '"/></svg>';
   }
+  // Platzhalter für das Website-Icon einer Domain, gefüllt von favicon.js. In gespeicherten Reports bleibt er leer und unsichtbar.
+  function fav(domain) { return '<span class="fav" data-fav="' + esc(domain) + '" aria-hidden="true"></span>'; }
   function fmtDate(iso, short) {
     if (!iso) return "";
     var d = new Date(iso);
@@ -149,7 +151,7 @@
         '</span></div><div class="bar"><span class="bg-' + cls(c.grade) + '" data-w="' + esc(c.score) + '"></span></div></div>';
     }).join("");
     return '<section class="card hero"><div class="hero-left">' + ring(s.overall, s.grade) + spark(opts.trend) + "</div>" +
-      '<div class="hero-main"><p class="eyebrow">Externer Exposure-Report' + (s.preliminary ? " · vorläufig" : "") + "</p><h1>" + esc(m.domain) + "</h1>" +
+      '<div class="hero-main"><p class="eyebrow">Externer Exposure-Report' + (s.preliminary ? " · vorläufig" : "") + "</p><h1>" + fav(m.domain) + esc(m.domain) + "</h1>" +
       '<p class="muted">' + fmtDate(m.finished || m.started) + " · Modus: " + esc(MODE_LABELS[m.mode] || m.mode) +
       " · " + (r.hosts || []).length + " Hosts · " + Object.keys(r.ips || {}).length + " IPs</p>" + notes +
       '<div class="counts">' + counts + "</div>" + (opts.diff ? '<button type="button" class="count count-diff" data-goto="history">' + (opts.diff.total ? "<b>" + esc(opts.diff.total) + "</b> " + (opts.diff.total === 1 ? "Änderung" : "Änderungen") : "Keine Änderungen") +
@@ -267,7 +269,7 @@
   function renderRelated(r) {
     var rel = r.related || [];
     if (!rel.length) return "";
-    var rows = rel.map(function (x) { return "<tr><td class='mono'>" + esc(x.domain) + "</td><td>" + esc(x.certs) + "</td></tr>"; }).join("");
+    var rows = rel.map(function (x) { return "<tr><td class='mono'>" + fav(x.domain) + esc(x.domain) + "</td><td>" + esc(x.certs) + "</td></tr>"; }).join("");
     return section("related", "Verwandte Domains (" + rel.length + ")", "<p class='small muted'>Diese Domains stehen in denselben Zertifikaten wie " + esc(r.meta.domain) +
       " und gehören vermutlich zur selben Organisation. Sie wurden nicht geprüft. Für einen Vergleich oben mit Komma getrennt eingeben.</p>" +
       table(["Domain", "Gemeinsame Zertifikate"], rows), false);
@@ -363,7 +365,7 @@
     var hosts = r.hosts || [], ipHosts = {};
     hosts.forEach(function (h) { (h.ips || []).forEach(function (ip) { (ipHosts[ip] = ipHosts[ip] || []).push(h.name); }); });
     var hostRows = hosts.map(function (h) {
-      return "<tr><td class='mono'>" + esc(h.name) + "</td><td class='mono'>" + esc((h.ips || []).join(", ")) + "</td><td>" +
+      return "<tr><td class='mono'>" + fav(h.name) + esc(h.name) + "</td><td class='mono'>" + esc((h.ips || []).join(", ")) + "</td><td>" +
         esc(h.provider || "") + (h.cname && h.cname.length ? "<div class='muted small mono'>" + esc(h.cname.join(" → ")) + "</div>" : "") +
         "</td><td class='small'>" + esc((h.sources || []).join(", ")) + "</td></tr>";
     }).join("");
@@ -656,7 +658,7 @@
     var la = r.lookalikes;
     if (!la) return "";
     var rows = (la.found || []).map(function (x) {
-      return "<tr><td class='mono'>" + esc(x.domain) + "</td><td>" + (x.mx ? "<span class='bad'>ja</span>" : "nein") + "</td><td class='mono small'>" + esc((x.ips || []).join(", ")) +
+      return "<tr><td class='mono'>" + fav(x.domain) + esc(x.domain) + "</td><td>" + (x.mx ? "<span class='bad'>ja</span>" : "nein") + "</td><td class='mono small'>" + esc((x.ips || []).join(", ")) +
         "</td><td>" + (x.same_ns ? "<span class='ok'>identische Nameserver, evtl. eigene Domain</span>" : "manuell prüfen") + "</td></tr>";
     }).join("");
     return section("lookalikes", "Ähnliche Domains (" + (la.found || []).length + " von " + esc(la.checked) + " Varianten registriert)",
@@ -912,5 +914,5 @@
     portServers: portServers, portClass: portClass, cveServers: cveServers, cveWhy: cveWhy, cveNumbers: cveNumbers, backportHint: backportHint, mailTable: mailTable, tlsTables: tlsTables,
     groupCount: groupCount, DIFF_GROUPS: DIFF_GROUPS, MODE_LABELS: MODE_LABELS, TRIAGE_LABELS: TRIAGE_LABELS };
 
-  root.ECRender = { render: render, parts: parts, esc: esc, icon: icon, toCsv: toCsv, toMarkdown: toMarkdown, toQuestionnaire: toQuestionnaire, csvCell: csvCell, fmtDate: fmtDate, GRADE_COLORS: GRADE_COLORS };
+  root.ECRender = { render: render, parts: parts, esc: esc, icon: icon, fav: fav, toCsv: toCsv, toMarkdown: toMarkdown, toQuestionnaire: toQuestionnaire, csvCell: csvCell, fmtDate: fmtDate, GRADE_COLORS: GRADE_COLORS };
 })(typeof self !== "undefined" ? self : this);

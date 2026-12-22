@@ -51,6 +51,10 @@ def handle(route):
         fulfill(route, M.cve_record(cve)) if cve in M.CVES else fulfill(route, {}, 404)
     elif host == "raw.githubusercontent.com" and "ipsum" in path:
         fulfill(route, None, text=M.IPSUM)
+    elif host == "t1.gstatic.com":                 # Favicon-Dienst: unbekannte Domains liefern 404 mit einer 16 Pixel kleinen Weltkugel
+        icon = parse_qs(url.query)["url"][0] in ("https://example.ch", "https://exarnple.ch")
+        route.fulfill(status=200 if icon else 404, content_type="image/svg+xml",
+                      body='<svg xmlns="http://www.w3.org/2000/svg" width="{0}" height="{0}"><rect width="100%" height="100%" fill="#e2582b"/></svg>'.format(64 if icon else 16))
     elif host == "api.first.org":
         fulfill(route, M.epss(parse_qs(url.query)["cve"][0].split(",")))
     else:

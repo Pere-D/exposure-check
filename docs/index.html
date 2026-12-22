@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://dns.google https://cloudflare-dns.com https://crt.sh https://api.certspotter.com https://internetdb.shodan.io https://api.first.org https://raw.githubusercontent.com/cisagov/kev-data/ https://raw.githubusercontent.com/CVEProject/cvelistV5/ https://raw.githubusercontent.com/stamparm/ipsum/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://t1.gstatic.com; connect-src 'self' https://dns.google https://cloudflare-dns.com https://crt.sh https://api.certspotter.com https://internetdb.shodan.io https://api.first.org https://raw.githubusercontent.com/cisagov/kev-data/ https://raw.githubusercontent.com/CVEProject/cvelistV5/ https://raw.githubusercontent.com/stamparm/ipsum/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="Externe Angriffsfläche einer Domain prüfen: DNS, E-Mail-Sicherheit, Subdomains, offene Ports, CVEs, TLS und Security-Header, mit Score von A bis F.">
 <title>exposure-check · Externe Angriffsfläche prüfen</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060a12'/%3E%3Cpath d='M16 4 6 8v7c0 6.3 4.2 11.3 10 13 5.800-1.700 10-6.700 10-13V8z' fill='none' stroke='%233ee6d2' stroke-width='2.200' stroke-linejoin='round'/%3E%3Cpath d='m11.500 16 3.300 3.300 5.700-6.600' stroke='%233ee6d2' stroke-width='2.400' fill='none' stroke-linecap='square'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#060a12">
 <link rel="stylesheet" href="fonts.css?v=1.9.0">
-<link rel="stylesheet" href="style.css?v=1.13.0">
+<link rel="stylesheet" href="style.css?v=1.15.0">
 <link rel="stylesheet" href="pdf.css?v=1.12.0">
 </head>
 <body>
@@ -38,6 +38,7 @@
           <label><input type="checkbox" id="opt-common" checked> Gängige Subdomains testen</label>
           <label><input type="checkbox" id="opt-cve" checked> CVEs anreichern</label>
           <label><input type="checkbox" id="opt-look" checked> Ähnliche Domains suchen</label>
+          <label><input type="checkbox" id="opt-fav" checked> Website-Icons laden</label>
         </div>
         <input id="extra" type="text" spellcheck="false" placeholder="Weitere Hosts oder IPs, z. B. vpn.example.ch, 203.0.113.10" aria-label="Weitere Hosts oder IP-Adressen">
         <p class="hint">Mehrere Domains mit Komma trennen, dann entsteht ein Vergleich. <a href="doku.html#optionen">Mehr dazu</a></p>
@@ -171,13 +172,14 @@
 <footer class="site"><div class="wrap"><span>Open Source (MIT)</span><a href="doku.html">Doku</a><a href="datenschutz.html">Datenschutz</a><a href="https://github.com/Pere-D/exposure-check">GitHub</a></div></footer>
 
 <script src="engine.js?v=1.10.0"></script>
-<script src="render.js?v=1.14.0"></script>
+<script src="render.js?v=1.15.0"></script>
 <script src="pdf.js?v=1.12.0"></script>
 <script src="history.js?v=1.10.0"></script>
 <script src="extras.js?v=1.9.0"></script>
 <script src="collect.js?v=1.11.0"></script>
 <script src="worldmap.js?v=1.9.0"></script>
 <script src="stage.js?v=1.11.0"></script>
-<script src="app.js?v=1.14.0"></script>
+<script src="favicon.js?v=1.15.0"></script>
+<script src="app.js?v=1.15.0"></script>
 </body>
 </html>
