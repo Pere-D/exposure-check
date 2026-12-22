@@ -43,8 +43,10 @@ def test_web_pdf(site, sample_raw, tmp_path):  # noqa: F811
     with web.pw.sync_playwright() as p:
         browser = p.chromium.launch(executable_path=web.CHROME, args=["--no-sandbox"])
         page = browser.new_page(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
-        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)      # auch CSP-Verstösse
+        # auch CSP-Verstösse. Fehlende Website-Icons meldet der Browser als 404, das ist gewollt.
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "gstatic" not in m.location["url"] else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
+        web.mock(page)
         page.goto(site)
         assert pdf(page, tmp_path / "start.pdf") >= 1 and page.locator("#ec-print").count() == 0      # ohne Report druckt die Seite normal
         # Ein früherer Scan, damit es einen Verlauf gibt

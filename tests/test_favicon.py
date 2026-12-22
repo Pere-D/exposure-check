@@ -19,11 +19,11 @@ def test_domain_icons(site, tmp_path):  # noqa: F811
         web.mock(page)
         page.goto(site)
 
-        def run():
-            page.fill("#domain", "example.ch")
+        def run(domains="example.ch"):
+            page.fill("#domain", domains)
             page.click("#scan-btn")
             page.wait_for_selector("#report .hero", timeout=40000)
-            page.wait_for_function("!document.querySelector('#scan-btn').disabled")
+            page.wait_for_selector("#scan-btn:not(:disabled)", timeout=40000)
 
         run()
         page.wait_for_selector("#report h1 .fav.on img")
@@ -34,8 +34,9 @@ def test_domain_icons(site, tmp_path):  # noqa: F811
         page.locator("#lookalikes").scroll_into_view_if_needed()
         page.wait_for_selector("#lookalikes [data-fav='exarnple.ch'].on")
         # Ohne eigenes Icon bleibt die Weltkugel stehen, nicht das graue Ersatzbild des Dienstes
-        page.wait_for_function("!document.querySelector(\"#assets [data-fav='vpn.example.ch'] img\")")
+        page.wait_for_selector("#assets [data-fav='vpn.example.ch'] img", state="detached")
         assert page.locator("#assets [data-fav='vpn.example.ch'] .ico").is_visible()
+        run("example.ch, other.ch")
         page.evaluate("document.querySelector('#portfolio').open = true")
         page.wait_for_selector("#portfolio [data-fav='example.ch'].on")
 
