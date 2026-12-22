@@ -57,7 +57,7 @@ code { font-family: var(--mono); font-size: .92em; color: var(--accent); }
 /* Kopf und Fuss: eine Zeile, sonst nichts */
 header.site { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; padding-top: 20px; padding-bottom: 20px; width: 100%; }
 .brand { display: inline-flex; align-items: center; gap: 9px; font: 600 16px var(--display); letter-spacing: .04em; color: var(--ink); text-decoration: none; }
-.brand svg { width: 22px; height: 22px; filter: drop-shadow(0 0 6px rgba(62, 230, 210, .55)); }
+.brand svg { width: 26px; height: 26px; filter: drop-shadow(0 0 7px rgba(62, 230, 210, .35)); }
 .links { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 22px; }
 .links a, footer.site a { color: var(--muted); text-decoration: none; font-size: 14px; }
 .links { gap: 4px 6px; }

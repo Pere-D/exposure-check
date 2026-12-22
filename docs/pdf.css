@@ -44,7 +44,7 @@
   .px-halo { fill: #3ee6d2; opacity: .22; } .px-dot { fill: #3ee6d2; }
   .px-cover > *:not(.px-world) { position: relative; }
   .px-brand { display: flex; align-items: center; gap: 3mm; font: 600 13pt var(--display); }
-  .px-brand svg { width: 8mm; height: 8mm; fill: none; stroke: #3ee6d2; stroke-width: 2.2; stroke-linejoin: round; }
+  .px-brand svg { width: 9mm; height: 9mm; }
   .px-title { margin-top: 74mm; display: flex; align-items: center; justify-content: space-between; gap: 10mm; }
   .px-title > div { min-width: 0; flex: 1; }
   .px-kicker { font: 600 11pt var(--display); color: #3ee6d2; }
