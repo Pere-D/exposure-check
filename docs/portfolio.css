@@ -5,8 +5,9 @@
 .pf-list th, .pf-list td { padding: 8px 9px; vertical-align: middle; }
 .pf-list td { white-space: nowrap; }
 .pf-list tr.current td { background: rgba(62, 230, 210, .06); }
-.pf-list td.pf-name { white-space: normal; overflow-wrap: anywhere; min-width: 150px; max-width: 230px; padding-left: 36px; position: relative; }
+.pf-list td.pf-name { white-space: normal; overflow-wrap: anywhere; min-width: 150px; max-width: 230px; padding-left: 62px; position: relative; }
 .pf-name button { text-align: left; }
+.pf-name .fav { position: absolute; left: 36px; top: 50%; transform: translateY(-50%); margin: 0; }
 .pf-name input { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); margin: 0; }
 .pf-name input:disabled { opacity: .35; }
 .pf-act .btn { padding: 5px 9px; font-size: 12.5px; }

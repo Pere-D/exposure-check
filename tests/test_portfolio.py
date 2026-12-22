@@ -107,7 +107,7 @@ def test_compare_in_browser(site, tmp_path):  # noqa: F811
         page.wait_for_selector("#portfolio summary")
         assert page.is_hidden("#portfolio-body")                     # Startseite bleibt ruhig, die Liste ist eingeklappt
         page.click("#portfolio summary")
-        assert page.locator("#portfolio-body tr").count() == 7 and page.locator("#portfolio img").count() == 0
+        assert page.locator("#portfolio-body tr").count() == 7 and page.locator("#portfolio :not(.fav) > img").count() == 0
         assert page.locator("#portfolio-side thead th").count() == 4 and page.locator("[data-open]").count() == 0
         page.screenshot(path=str(web.SHOTS / "15-firmen-start.png"), full_page=True)
 

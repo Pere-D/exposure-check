@@ -127,6 +127,13 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
 .has-report .feats { display: none; }
 .local-grid h3 .ico { color: var(--accent); margin-right: 8px; vertical-align: -2px; }
 .drop .ico { color: var(--accent); margin-right: 8px; vertical-align: -3px; }
+/* Website-Icon vor einer Domain: Weltkugel, bis das echte Icon da ist */
+.fav { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 8px; vertical-align: -4px; color: var(--muted); }
+.fav:empty { display: none; }
+.fav > * { grid-area: 1 / 1; } .fav .ico { width: 15px; height: 15px; opacity: .55; }
+.fav img { width: 18px; height: 18px; object-fit: contain; border-radius: 4px; opacity: 0; }
+.fav.on img { opacity: 1; background: #eef3fb; box-shadow: 0 0 0 1px #eef3fb; } .fav.on .ico { visibility: hidden; }
+.hero h1 .fav { width: 32px; height: 32px; margin-right: 12px; vertical-align: -4px; } .hero h1 .fav .ico { width: 28px; height: 28px; } .hero h1 .fav img { width: 32px; height: 32px; border-radius: 7px; }
 /* Bühne: Karte und Analysten */
 .stage {
   position: relative; margin-top: 24px; border-radius: 18px; border: 1px solid transparent;

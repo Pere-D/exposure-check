@@ -5,7 +5,7 @@
   var REPO = "https://github.com/Pere-D/exposure-check";
   var HEADER_ALLOW = ["strict-transport-security", "content-security-policy", "x-frame-options", "x-content-type-options",
     "referrer-policy", "permissions-policy", "server", "x-powered-by"];
-  var MAX_DOMAINS = 15, MAX_IMPORT = 5 * 1024 * 1024, TRIAGE_KEY = "ec-triage-v1";
+  var MAX_DOMAINS = 15, MAX_IMPORT = 5 * 1024 * 1024, TRIAGE_KEY = "ec-triage-v1", FAV_KEY = "ec-icons-v1";
   var $ = function (s) { return document.querySelector(s); };
   var stage = null;
   var state = { rules: null, result: null, sums: null, portfolio: {}, base: {}, view: {}, saved: true,
@@ -545,6 +545,11 @@
     return;
   }
   document.querySelectorAll("[data-ico]").forEach(function (n) { n.insertAdjacentHTML("afterbegin", ECRender.icon(n.getAttribute("data-ico"))); });
+  // Website-Icons: die Wahl gilt auch beim nächsten Besuch, weil der Firmenvergleich gleich beim Laden Domains zeigt
+  var fav = $("#opt-fav");
+  fav.checked = store(FAV_KEY).off !== true;
+  fav.addEventListener("change", function () { store(FAV_KEY, { off: !fav.checked }); ECFavicon.refresh(); });
+  [reportEl, portfolioEl].forEach(function (el) { ECFavicon.watch(el, function () { return fav.checked; }); });
   form.addEventListener("submit", function (e) { e.preventDefault(); run(input.value); });
   loadRules().then(function () { if (!state.result) renderPortfolio(); }).catch(function () { say("Die Regeln (rules.json) konnten nicht geladen werden."); });
   loadSums().then(function () { if (state.result) renderStep2(); });

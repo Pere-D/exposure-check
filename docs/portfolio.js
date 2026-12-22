@@ -142,7 +142,7 @@
         "<th>Kritisch</th><th>Hoch</th><th>Stand</th><th></th></tr></thead><tbody id='portfolio-body'>" + list.map(function (r) {
           var d = esc(r.domain), on = chosen.indexOf(r.domain) >= 0;
           return "<tr" + (r.domain === current ? " class='current'" : "") + "><td class='pf-name'><input type='checkbox' data-pick='" + d + "' aria-label='" + d + " vergleichen'" + (on ? " checked" : "") +
-            (!on && chosen.length >= MAX_PICK ? " disabled" : "") + ">" + (r.live ? "<button type='button' class='linklike mono' data-open='" + d + "'>" + d + "</button>" : "<span class='mono'>" + d + "</span>") + "</td>" +
+            (!on && chosen.length >= MAX_PICK ? " disabled" : "") + ">" + o.render.fav(r.domain) + (r.live ? "<button type='button' class='linklike mono' data-open='" + d + "'>" + d + "</button>" : "<span class='mono'>" + d + "</span>") + "</td>" +
             "<td class='grade g-" + cls(r.grade || "na") + "'>" + esc(r.grade || "?") + "</td><td>" + (r.grade ? esc(r.score) : "") + (r.delta !== null ? " <span class='small' title='seit dem vorherigen Scan'>" + delta(r.delta) + "</span>" : "") + "</td>" +
             CATS.map(function (c) {
               var s = r.cats ? num(r.cats[c[0]]) : null, g = s === null ? null : o.gradeFor(s);
@@ -157,7 +157,7 @@
       var p = picked(), rules = o.rules();
       if (p.length < 2) return "<p class='muted'>Mindestens zwei Firmen ankreuzen, um sie nebeneinander zu sehen.</p>";
       function line(name, fn, cl) { return "<tr" + (cl ? " class='" + cl + "'" : "") + "><th scope='row'>" + esc(name) + "</th>" + p.map(function (r) { return "<td>" + fn(r) + "</td>"; }).join("") + "</tr>"; }
-      function head(first) { return "<thead><tr><th>" + first + "</th>" + p.map(function (r) { return "<th scope='col' class='mono'>" + esc(r.domain) + "</th>"; }).join("") + "</tr></thead>"; }
+      function head(first) { return "<thead><tr><th>" + first + "</th>" + p.map(function (r) { return "<th scope='col' class='mono'>" + o.render.fav(r.domain) + esc(r.domain) + "</th>"; }).join("") + "</tr></thead>"; }
       var body = line("Note", function (r) { return "<span class='pf-grade g-" + cls(r.grade || "na") + "'>" + esc(r.grade || "?") + "</span>" + (r.grade ? " " + esc(r.score) + " / 100" : " <span class='muted'>zu wenige Daten</span>") + (r.delta !== null ? " <span class='small'>(" + delta(r.delta) + ")</span>" : ""); });
       CATS.forEach(function (c) {
         body += line(c[1], function (r) {
