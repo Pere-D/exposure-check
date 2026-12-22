@@ -11,7 +11,8 @@
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <meta name="theme-color" content="#060a12">
 <link rel="stylesheet" href="fonts.css?v=1.9.0">
-<link rel="stylesheet" href="style.css?v=1.19.0">
+<link rel="stylesheet" href="style.css?v=1.20.0">
+<link rel="stylesheet" href="start.css?v=1.20.0">
 <link rel="stylesheet" href="pdf.css?v=1.19.0">
 <link rel="stylesheet" href="portfolio.css?v=1.16.0">
 </head>
@@ -21,47 +22,41 @@
   <nav class="links"><a href="doku.html">Doku</a><a href="datenschutz.html">Datenschutz</a><a href="https://github.com/Pere-D/exposure-check">GitHub</a></nav>
 </header>
 
-<main class="wrap">
+<main>
   <section class="start">
-    <p class="kicker"><span>Passiv · im Browser · Open Source</span></p>
-    <h1>Externe Angriffsfläche prüfen</h1>
-    <p class="sub">Domain eingeben, Note von A bis F erhalten. Passiv und nur aus öffentlichen Quellen.</p>
-    <div class="panel">
-      <div class="sweep" aria-hidden="true"></div>
-      <form id="scan-form" class="search" autocomplete="off">
-        <span class="prompt" aria-hidden="true">&gt;_</span>
-        <input id="domain" type="text" inputmode="url" spellcheck="false" placeholder="example.ch" aria-label="Domain oder mehrere Domains, mit Komma getrennt" required>
-        <button id="scan-btn" class="btn" type="submit">Prüfen</button>
-      </form>
-      <details class="adv">
-        <summary>Optionen</summary>
-        <div class="opts">
-          <label><input type="checkbox" id="opt-ct" checked> Subdomains aus CT-Logs</label>
-          <label><input type="checkbox" id="opt-common" checked> Gängige Subdomains testen</label>
-          <label><input type="checkbox" id="opt-cve" checked> CVEs anreichern</label>
-          <label><input type="checkbox" id="opt-look" checked> Ähnliche Domains suchen</label>
-          <label><input type="checkbox" id="opt-src" checked> Datenlecks, Blacklists, Cloud-Speicher</label>
-          <label><input type="checkbox" id="opt-fav" checked> Website-Icons laden</label>
+    <div class="wall">
+      <div class="wall-in">
+        <h1>Was sieht ein Angreifer von&nbsp;aussen?</h1>
+        <p class="sub">Gib eine Domain ein. Das Büro sucht zusammen, was öffentlich über sie zu finden ist, und vergibt eine Note von A bis F.</p>
+        <form id="scan-form" class="search" autocomplete="off">
+          <input id="domain" type="text" inputmode="url" spellcheck="false" placeholder="example.ch" aria-label="Domain oder mehrere Domains, mit Komma getrennt" required>
+          <button id="scan-btn" class="btn" type="submit">Prüfen</button>
+        </form>
+        <div id="msg" class="msg" role="status" aria-live="polite"></div>
+        <div class="under">
+          <details class="adv">
+            <summary>Optionen</summary>
+            <div class="adv-body">
+              <div class="opts">
+                <label><input type="checkbox" id="opt-ct" checked> Subdomains aus CT-Logs</label>
+                <label><input type="checkbox" id="opt-common" checked> Gängige Subdomains testen</label>
+                <label><input type="checkbox" id="opt-cve" checked> CVEs anreichern</label>
+                <label><input type="checkbox" id="opt-look" checked> Ähnliche Domains suchen</label>
+                <label><input type="checkbox" id="opt-src" checked> Datenlecks, Blacklists, Cloud-Speicher</label>
+                <label><input type="checkbox" id="opt-fav" checked> Website-Icons laden</label>
+              </div>
+              <input id="extra" type="text" spellcheck="false" placeholder="Weitere Hosts oder IPs, z. B. vpn.example.ch, 203.0.113.10" aria-label="Weitere Hosts oder IP-Adressen">
+              <p class="hint">Mehrere Domains mit Komma trennen, dann entsteht ein Vergleich. <a href="doku.html#optionen">Mehr dazu</a></p>
+            </div>
+          </details>
+          <p class="quiet"><span>Ohne Verbindung zu den Servern der Domain.</span> <a href="doku.html">So funktioniert es</a></p>
         </div>
-        <input id="extra" type="text" spellcheck="false" placeholder="Weitere Hosts oder IPs, z. B. vpn.example.ch, 203.0.113.10" aria-label="Weitere Hosts oder IP-Adressen">
-        <p class="hint">Mehrere Domains mit Komma trennen, dann entsteht ein Vergleich. <a href="doku.html#optionen">Mehr dazu</a></p>
-      </details>
-      <div id="msg" class="msg" role="status" aria-live="polite"></div>
-      <div id="progress" class="progress">
-        <div class="bar"><span id="progress-bar"></span></div>
-        <div id="log" class="log" aria-live="polite"></div>
+        <div id="progress" class="progress">
+          <div class="bar"><span id="progress-bar"></span></div>
+          <div id="log" class="log" aria-live="polite"></div>
+        </div>
       </div>
     </div>
-    <ul class="feats" aria-label="Was geprüft wird">
-      <li data-ico="dns">DNS</li>
-      <li data-ico="mail">E-Mail</li>
-      <li data-ico="subdomains">Subdomains</li>
-      <li data-ico="ports">Ports</li>
-      <li data-ico="cves">CVEs</li>
-      <li data-ico="tls">TLS</li>
-      <li data-ico="web">Web-Header</li>
-      <li data-ico="sources">Datenlecks</li>
-    </ul>
     <div class="stage" id="stage">
       <canvas id="stage-canvas" tabindex="0" role="img" aria-label="Weltkarte und ein Büro voller Analysten. Mit der Eingabetaste einen Analysten hochheben, mit Escape absetzen."></canvas>
       <div id="bot-bubble" class="bubble hidden" aria-live="polite">
@@ -75,10 +70,47 @@
         </div>
       </div>
     </div>
-    <p class="hint center">Schritt 1 läuft im Browser, ohne Verbindung zu den Servern der Domain. Danach gibt es einen Befehl für PowerShell oder das Terminal, der TLS, Webserver, Mailserver und auf Wunsch offen liegende Dateien und Ports prüft. <a href="doku.html">So funktioniert es</a></p>
   </section>
 
+  <div class="wrap">
   <details id="portfolio" class="card section mt hidden"></details>
+
+  <section class="intro" aria-label="Was geprüft wird">
+    <div class="asks feats">
+      <h2>Diese Fragen beantwortet der Report</h2>
+      <ul>
+        <li data-ico="mail"><b>E-Mail</b> Kann jemand Mails in deinem Namen verschicken?</li>
+        <li data-ico="subdomains"><b>Subdomains</b> Welche vergessenen Systeme hängen noch im Netz?</li>
+        <li data-ico="ports"><b>Ports</b> Welche Dienste sind von aussen erreichbar?</li>
+        <li data-ico="cves"><b>Schwachstellen</b> Sind für diese Software Lücken bekannt?</li>
+        <li data-ico="sources"><b>Datenlecks</b> Taucht die Domain in Lecks oder auf Blacklists auf?</li>
+        <li data-ico="dns"><b>DNS</b> Sind die Grundeinträge der Domain abgesichert?</li>
+      </ul>
+      <h3>Danach, mit einem Befehl auf deinem Rechner</h3>
+      <ul>
+        <li data-ico="tls"><b>TLS</b> Ist die Verschlüsselung aktuell und das Zertifikat gültig?</li>
+        <li data-ico="web"><b>Website</b> Schützen die Security-Header deine Besucher?</li>
+        <li data-ico="deep"><b>Dateien</b> Liegen Backups oder Zugangsdaten offen? Nur für eigene Systeme.</li>
+      </ul>
+    </div>
+    <figure class="sample">
+      <figcaption>Beispiel mit Testdaten</figcaption>
+      <div class="sample-top">
+        <svg class="ring" viewBox="0 0 120 120" role="img" aria-label="Note B, 84 von 100"><circle cx="60" cy="60" r="52" class="ring-bg"/><circle cx="60" cy="60" r="52" class="ring-fg g-B" stroke="currentColor" stroke-dasharray="274.4 326.7" transform="rotate(-90 60 60)"/><text x="60" y="60" class="ring-grade g-B" fill="currentColor">B</text><text x="60" y="82" class="ring-score">84 / 100</text></svg>
+        <dl>
+          <div><dt>Netzwerk</dt><dd class="g-A">A</dd></div>
+          <div><dt>Schwachstellen</dt><dd class="g-A">A</dd></div>
+          <div><dt>DNS und E-Mail</dt><dd class="g-F">F</dd></div>
+        </dl>
+      </div>
+      <ul class="sample-list">
+        <li><span class="sev sev-high">Hoch</span> Kein SPF-Record</li>
+        <li><span class="sev sev-medium">Mittel</span> DMARC nur im Monitoring-Modus</li>
+        <li><span class="sev sev-low">Tief</span> SSH (Port 22) öffentlich erreichbar</li>
+      </ul>
+      <p>Zu jedem Befund steht im Report, was er bedeutet und wie man ihn behebt. Alles lässt sich als PDF weitergeben.</p>
+    </figure>
+  </section>
 
   <section id="step2" class="card local mt hidden" aria-labelledby="step2-title">
     <div class="local-head">
@@ -163,6 +195,7 @@
   </dialog>
 
   <div id="report" class="hidden"></div>
+  </div>
 </main>
 
 <footer class="site"><div class="wrap"><span>Open Source (MIT)</span><a href="doku.html">Doku</a><a href="datenschutz.html">Datenschutz</a><a href="https://github.com/Pere-D/exposure-check">GitHub</a></div></footer>
@@ -176,8 +209,8 @@
 <script src="sources.js?v=1.17.0"></script>
 <script src="collect.js?v=1.18.0"></script>
 <script src="worldmap.js?v=1.9.0"></script>
-<script src="stage.js?v=1.17.0"></script>
+<script src="stage.js?v=1.20.0"></script>
 <script src="favicon.js?v=1.16.0"></script>
-<script src="app.js?v=1.17.0"></script>
+<script src="app.js?v=1.20.0"></script>
 </body>
 </html>
