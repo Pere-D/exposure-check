@@ -118,7 +118,8 @@ def test_web_flow(site, tmp_path, rules, monkeypatch):
         browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
         ctx = browser.new_context(viewport={"width": 1280, "height": 900}, accept_downloads=True)
         page = ctx.new_page()
-        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)   # auch CSP-Verstösse
+        # auch CSP-Verstösse. Fehlende Website-Icons meldet der Browser als 404, das ist gewollt.
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "gstatic" not in m.location["url"] else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
         mock(page)
 

@@ -31,5 +31,9 @@
     new MutationObserver(function () { fill(box, on); }).observe(box, { childList: true, subtree: true });
     fill(box, on);
   }
-  root.ECFavicon = { watch: watch };
+  // Nach dem Umschalten der Option: alles leeren, die Beobachter füllen neu
+  function refresh() {
+    document.querySelectorAll("[data-fav]").forEach(function (n) { n.classList.remove("on"); n.textContent = ""; });
+  }
+  root.ECFavicon = { watch: watch, refresh: refresh };
 })(window);

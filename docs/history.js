@@ -43,7 +43,8 @@
   }
   function entry(result, engine) {
     return { t: result.meta.started, mode: result.meta.mode, score: result.score.overall, grade: result.score.grade,
-             keys: engine.findingKeys(result), snap: snapshot(result, engine) };
+             keys: engine.findingKeys(result), snap: snapshot(result, engine),
+             marked: (result.findings || []).filter(function (f) { return f.triage && f.severity !== "info"; }).map(function (f) { return f.id; }) };
   }
   function add(hist, domain, e) {
     var list = (hist[domain] || []).filter(function (x) { return !(x.t === e.t && x.mode === e.mode); });

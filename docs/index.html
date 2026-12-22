@@ -10,8 +10,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060a12'/%3E%3Cpath d='M16 4 6 8v7c0 6.3 4.2 11.3 10 13 5.800-1.700 10-6.700 10-13V8z' fill='none' stroke='%233ee6d2' stroke-width='2.200' stroke-linejoin='round'/%3E%3Cpath d='m11.500 16 3.300 3.300 5.700-6.600' stroke='%233ee6d2' stroke-width='2.400' fill='none' stroke-linecap='square'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#060a12">
 <link rel="stylesheet" href="fonts.css?v=1.9.0">
-<link rel="stylesheet" href="style.css?v=1.15.0">
+<link rel="stylesheet" href="style.css?v=1.16.0">
 <link rel="stylesheet" href="pdf.css?v=1.12.0">
+<link rel="stylesheet" href="portfolio.css?v=1.15.0">
 </head>
 <body>
 <header class="site wrap">
@@ -74,15 +75,7 @@
     <p class="hint center">Schritt 1 läuft im Browser, ohne Verbindung zu den Servern der Domain. Danach gibt es einen Befehl für PowerShell oder das Terminal, der TLS, Webserver, Mailserver und auf Wunsch offen liegende Dateien und Ports prüft. <a href="doku.html">So funktioniert es</a></p>
   </section>
 
-  <section id="portfolio" class="card step mt hidden">
-    <h2>Vergleich</h2>
-    <p class="lead">Schlechteste Note zuerst. Ein Klick auf die Domain öffnet den Report.</p>
-    <div class="tbl-wrap"><table>
-      <thead><tr><th>Domain</th><th>Note</th><th>Score</th><th>Netzwerk</th><th>Schwachstellen</th><th>DNS & E-Mail</th><th>TLS</th><th>Web</th><th>Kritisch</th><th>Hoch</th><th>Abdeckung</th></tr></thead>
-      <tbody id="portfolio-body"></tbody>
-    </table></div>
-    <div class="actions"><button type="button" id="portfolio-csv" class="btn secondary small">Vergleich als CSV</button></div>
-  </section>
+  <details id="portfolio" class="card section mt hidden"></details>
 
   <section id="step2" class="card local mt hidden" aria-labelledby="step2-title">
     <div class="local-head">
@@ -172,14 +165,15 @@
 <footer class="site"><div class="wrap"><span>Open Source (MIT)</span><a href="doku.html">Doku</a><a href="datenschutz.html">Datenschutz</a><a href="https://github.com/Pere-D/exposure-check">GitHub</a></div></footer>
 
 <script src="engine.js?v=1.10.0"></script>
-<script src="render.js?v=1.15.0"></script>
+<script src="render.js?v=1.16.0"></script>
 <script src="pdf.js?v=1.12.0"></script>
-<script src="history.js?v=1.10.0"></script>
+<script src="history.js?v=1.15.0"></script>
+<script src="portfolio.js?v=1.16.0"></script>
 <script src="extras.js?v=1.9.0"></script>
 <script src="collect.js?v=1.11.0"></script>
 <script src="worldmap.js?v=1.9.0"></script>
 <script src="stage.js?v=1.11.0"></script>
-<script src="favicon.js?v=1.15.0"></script>
-<script src="app.js?v=1.15.0"></script>
+<script src="favicon.js?v=1.16.0"></script>
+<script src="app.js?v=1.16.0"></script>
 </body>
 </html>

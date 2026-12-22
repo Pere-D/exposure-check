@@ -5,10 +5,10 @@
   var REPO = "https://github.com/Pere-D/exposure-check";
   var HEADER_ALLOW = ["strict-transport-security", "content-security-policy", "x-frame-options", "x-content-type-options",
     "referrer-policy", "permissions-policy", "server", "x-powered-by"];
-  var MAX_DOMAINS = 15, MAX_IMPORT = 5 * 1024 * 1024, TRIAGE_KEY = "ec-triage-v1";
+  var MAX_DOMAINS = 15, MAX_IMPORT = 5 * 1024 * 1024, TRIAGE_KEY = "ec-triage-v1", FAV_KEY = "ec-icons-v1";
   var $ = function (s) { return document.querySelector(s); };
   var stage = null;
-  var state = { rules: null, result: null, sums: null, portfolio: {}, order: [], base: {}, view: {}, saved: true,
+  var state = { rules: null, result: null, sums: null, portfolio: {}, base: {}, view: {}, saved: true,
     platform: /Win/i.test(navigator.platform || navigator.userAgent) ? "win" : "mac", deep: false };
 
   var form = $("#scan-form"), input = $("#domain"), btn = $("#scan-btn"), msg = $("#msg");
@@ -271,6 +271,7 @@
     if (stage && progress.scrollIntoView) progress.scrollIntoView({ behavior: "smooth", block: "start" });     // Fortschritt und Büro ins Bild
     reportEl.classList.add("hidden"); step2.classList.add("hidden"); actions.classList.add("hidden");
     var single = domains.length === 1, t0 = Date.now(), last = null, failed = 0;
+    portfolioEl.open = !single;                              // nach einer einzelnen Prüfung steht der Report im Vordergrund
     try {
       var rules = await loadRules();
       for (var i = 0; i < domains.length; i++) {
@@ -280,7 +281,6 @@
           if (stage) stage.begin(domains[i], rules);
           var result = await ECCollect.collect(domains[i], rules, options(domains[i], single), log);
           if (stage) await stage.end(true, preview(result, rules, single));
-          if (state.order.indexOf(domains[i]) < 0) state.order.push(domains[i]);
           show(result, { record: true });
           last = result;
         } catch (e) {
@@ -293,6 +293,7 @@
       log("Fertig in " + Math.round((Date.now() - t0) / 1000) + " s.", "okl");
       bar.style.width = "100%";
       if (last) {
+        if (!single) portfolio.focus(domains);
         if (!failed) progress.classList.remove("show");      // Protokoll nur stehen lassen, wenn etwas schiefging
         window.scrollTo({ top: 0, behavior: "smooth" });      // Eingabe, Aktionen und Note passen jetzt auf einen Bildschirm
       }
@@ -305,40 +306,21 @@
   }
 
   // ------------------------------------------------------------ Portfolio
+  var portfolio = ECPortfolio.create({ el: portfolioEl, render: ECRender, rules: function () { return state.rules; }, gradeFor: function (n) { return ECEngine.gradeFor(n, state.rules); },
+    onOpen: function (d) { show(state.portfolio[d]); reportEl.scrollIntoView({ behavior: "smooth", block: "start" }); },
+    onScan: function (domains) { if (!btn.disabled) run(domains.join(",")); },
+    onRemove: function (d) {
+      var hist = ECHistory.load(localStore()), marks = store(TRIAGE_KEY);
+      delete hist[d]; delete marks[d]; delete state.portfolio[d]; delete state.base[d];
+      ECHistory.save(localStore(), hist, null); store(TRIAGE_KEY, marks);
+      renderPortfolio();
+    },
+    onCsv: function (text) { download(stem("exposure-portfolio") + ".csv", text, "text/csv"); } });
+  // Gespeicherte Scans aller Domains plus die Reports, die in dieser Sitzung offen sind
   function renderPortfolio() {
-    var list = state.order.map(function (d) { return state.portfolio[d]; }).filter(Boolean);
-    portfolioEl.classList.toggle("hidden", list.length < 2);
-    if (list.length < 2) return;
-    list.sort(function (a, b) { return a.score.overall - b.score.overall; });
-    var body = $("#portfolio-body");
-    body.textContent = "";
-    list.forEach(function (r) {
-      var s = r.score, tr = document.createElement("tr"), cat = s.categories;
-      function cell(text, cls) { var td = document.createElement("td"); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; }
-      var link = document.createElement("button");
-      link.type = "button"; link.className = "linklike mono"; link.innerHTML = ECRender.fav(r.meta.domain) + ECRender.esc(r.meta.domain);
-      link.addEventListener("click", function () { show(r); reportEl.scrollIntoView({ behavior: "smooth", block: "start" }); });
-      tr.appendChild(document.createElement("td")).appendChild(link);
-      cell(s.grade || "?", "grade g-" + (s.grade || "na"));
-      cell(s.grade ? String(s.overall) : "");
-      ["netzwerk", "schwachstellen", "dns_mail", "tls", "web"].forEach(function (k) { cell(cat[k].score === null ? "-" : cat[k].grade + " " + cat[k].score, cat[k].score === null ? "muted" : ""); });
-      cell(String(s.counts.critical || 0), s.counts.critical ? "bad" : "");
-      cell(String(s.counts.high || 0), s.counts.high ? "bad" : "");
-      cell(s.preliminary ? "vorläufig" : "vollständig", s.preliminary ? "muted" : "ok");
-      if (state.result && state.result.meta.domain === r.meta.domain) tr.className = "current";
-      body.appendChild(tr);
-    });
-  }
-  function portfolioCsv() {
-    var c = ECRender.csvCell, head = ["Domain", "Note", "Score", "Netzwerk", "Schwachstellen", "DNS & E-Mail", "TLS", "Web", "Kritisch", "Hoch", "Mittel", "Tief", "Vorläufig", "Stand"];
-    var lines = [head.map(c).join(";")];
-    state.order.forEach(function (d) {
-      var r = state.portfolio[d]; if (!r) return;
-      var s = r.score, k = s.categories;
-      lines.push([d, s.grade || "", s.grade ? s.overall : "", k.netzwerk.score, k.schwachstellen.score, k.dns_mail.score, k.tls.score, k.web.score,
-        s.counts.critical, s.counts.high, s.counts.medium, s.counts.low, s.preliminary ? "ja" : "nein", r.meta.finished || r.meta.started].map(c).join(";"));
-    });
-    return "\ufeff" + lines.join("\r\n") + "\r\n";
+    var live = {};
+    Object.keys(state.portfolio).forEach(function (d) { live[d] = ECHistory.entry(state.portfolio[d], ECEngine); });
+    portfolio.update(ECHistory.load(localStore()), live, state.result && state.result.meta.domain);
   }
 
   // ------------------------------------------------------------ Schritt 2: lokaler Collector
@@ -481,7 +463,6 @@
           reportEl.scrollIntoView({ behavior: "smooth", block: "start" });
         } else if (validReport(data)) {
           input.value = data.meta.domain;
-          if (state.order.indexOf(data.meta.domain) < 0) state.order.push(data.meta.domain);
           show(cleanReport(data), { base: null });
           reportEl.scrollIntoView({ behavior: "smooth", block: "start" });
         } else say("Unbekanntes Format. Erwartet wird die Datei des Collectors oder ein exposure-check-Report.");
@@ -543,7 +524,6 @@
     pdfDialog.close();
     ECPdf.print({ forWhom: $("#pdf-for").value.trim(), by: $("#pdf-by").value.trim(), short: $("input[name=pdf-size]:checked").value === "short", internal: $("#pdf-internal").checked });
   });
-  $("#portfolio-csv").addEventListener("click", function () { download(stem("exposure-portfolio") + ".csv", portfolioCsv(), "text/csv"); });
   $("#clear-history").addEventListener("click", function () {
     var b = this;
     if (b.getAttribute("data-armed") !== "1") {       // zweiter Klick bestätigt
@@ -555,7 +535,7 @@
     try { localStorage.removeItem(ECHistory.KEY); localStorage.removeItem(TRIAGE_KEY); } catch (e) { /* egal */ }
     state.base = {};
     say("Verlauf und Markierungen in diesem Browser wurden gelöscht.", "ok");
-    if (state.result) { state.result.triage = {}; show(state.result); }
+    if (state.result) { state.result.triage = {}; show(state.result); } else renderPortfolio();
     return;
   });
 
@@ -565,9 +545,13 @@
     return;
   }
   document.querySelectorAll("[data-ico]").forEach(function (n) { n.insertAdjacentHTML("afterbegin", ECRender.icon(n.getAttribute("data-ico"))); });
-  [reportEl, portfolioEl].forEach(function (el) { ECFavicon.watch(el, function () { return $("#opt-fav").checked; }); });
+  // Website-Icons: die Wahl gilt auch beim nächsten Besuch, weil der Firmenvergleich gleich beim Laden Domains zeigt
+  var fav = $("#opt-fav");
+  fav.checked = store(FAV_KEY).off !== true;
+  fav.addEventListener("change", function () { store(FAV_KEY, { off: !fav.checked }); ECFavicon.refresh(); });
+  [reportEl, portfolioEl].forEach(function (el) { ECFavicon.watch(el, function () { return fav.checked; }); });
   form.addEventListener("submit", function (e) { e.preventDefault(); run(input.value); });
-  loadRules().catch(function () { say("Die Regeln (rules.json) konnten nicht geladen werden."); });
+  loadRules().then(function () { if (!state.result) renderPortfolio(); }).catch(function () { say("Die Regeln (rules.json) konnten nicht geladen werden."); });
   loadSums().then(function () { if (state.result) renderStep2(); });
   // Bühne: reine Zugabe. Fehlt sie oder scheitert sie, läuft die Prüfung unverändert.
   try {
